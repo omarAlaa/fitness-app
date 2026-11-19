@@ -45,8 +45,8 @@ export function useCompleteOnboarding() {
     },
     onSuccess: async () => {
       if (!user) return;
-      queryClient.removeQueries({ queryKey: onboardingQueryKeys.draft(user.id) });
       await queryClient.invalidateQueries({ queryKey: profileQueryKeys.detail(user.id) });
+      queryClient.removeQueries({ queryKey: onboardingQueryKeys.draft(user.id) });
     },
   });
 }

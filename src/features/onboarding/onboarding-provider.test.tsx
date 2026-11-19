@@ -6,6 +6,7 @@ import type { OnboardingDraft } from "@/features/onboarding/onboarding-types";
 import { ThemeProvider } from "@/shared/theme/theme-provider";
 import { AppButton } from "@/shared/ui/app-button";
 import { AppText } from "@/shared/ui/app-text";
+import { useAuth } from "@/features/auth/auth-provider";
 
 const mockRouter = { replace: jest.fn() };
 const mockDraft: OnboardingDraft = {
@@ -28,7 +29,7 @@ const mockDraftQuery = { data: mockDraft, isPending: false, isError: false, erro
 const mockSaveDraft = jest.fn(async () => mockDraft);
 const mockComplete = jest.fn(async () => "2026-11-19T12:00:00.000Z");
 
-jest.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: { id: "user-a" } }) }));
+jest.mock("@/features/auth/auth-provider", () => ({ useAuth: jest.fn() }));
 jest.mock("@/features/onboarding/onboarding-queries", () => ({
   useOnboardingDraft: () => mockDraftQuery,
   useSaveOnboardingDraft: () => ({ mutateAsync: mockSaveDraft }),
@@ -54,6 +55,7 @@ async function renderProvider(children: ReactNode = <OnboardingProbe />) {
 
 describe("OnboardingProvider", () => {
   beforeEach(() => {
+    jest.mocked(useAuth).mockReturnValue({ user: { id: 'user-a' }, status: 'signed-in', completeRecovery: jest.fn() } as unknown as ReturnType<typeof useAuth>);
     mockSaveDraft.mockReset();
     mockSaveDraft.mockImplementation(async () => mockDraft);
     mockRouter.replace.mockReset();
@@ -86,6 +88,16 @@ describe("OnboardingProvider", () => {
     expect(mockRouter.replace).toHaveBeenCalledWith("/goals");
   });
 
+  it("reinitializes draft state when the authenticated account changes", async () => {
+    const view = await renderProvider();
+    expect(await screen.findByText("preferences")).toBeTruthy();
+
+    mockDraftQuery.data = { ...mockDraft, user_id: "user-b", current_step: "goals" };
+    jest.mocked(useAuth).mockReturnValue({ user: { id: "user-b" }, status: "signed-in", completeRecovery: jest.fn() } as unknown as ReturnType<typeof useAuth>);
+    view.rerender(<ThemeProvider><OnboardingProvider><OnboardingProbe /></OnboardingProvider></ThemeProvider>);
+
+    expect(await screen.findByText("goals")).toBeTruthy();
+  });
   it("keeps the current step and displays a retry action when network saving fails", async () => {
     mockSaveDraft.mockRejectedValueOnce(new Error("Network unavailable"));
     await renderProvider();

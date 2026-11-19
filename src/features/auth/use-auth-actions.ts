@@ -8,6 +8,7 @@ import {
   signUp as signUpWithPassword,
   toAuthServiceError,
   updatePassword as setNewPassword,
+  exchangeAuthCode as exchangeCode,
   verifyAuthLink as verifyLink,
   type AuthLinkType,
   type AuthServiceError,
@@ -41,6 +42,7 @@ export function useAuthActions() {
   const requestPasswordRecovery = useCallback((email: string) => run("recovery", () => requestRecovery(email)), [run]);
   const resendConfirmation = useCallback((email: string) => run("resend-confirmation", () => resendConfirmationEmail(email)), [run]);
   const verifyAuthLink = useCallback((tokenHash: string, type: AuthLinkType) => run("verify-link", () => verifyLink(tokenHash, type)), [run]);
+  const exchangeAuthCode = useCallback((code: string) => run("verify-link", () => exchangeCode(code)), [run]);
   const updatePassword = useCallback(async (password: string) => {
     const result = await run("update-password", () => setNewPassword(password));
     if (result.ok) completeRecovery();
@@ -57,6 +59,7 @@ export function useAuthActions() {
     requestPasswordRecovery,
     resendConfirmation,
     verifyAuthLink,
+    exchangeAuthCode,
     updatePassword,
   };
 }

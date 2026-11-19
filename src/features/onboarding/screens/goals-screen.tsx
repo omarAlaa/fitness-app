@@ -51,6 +51,7 @@ export function GoalsScreen() {
       continueLabel="Continue"
       onContinue={() => { void continueFlow(); }}
       onBack={() => { void flow.goBack(); }}
+      busy={flow.isSaving}
       saving={flow.isSaving}
       saveError={flow.saveError}
       onRetrySave={() => { void flow.retrySave(); }}

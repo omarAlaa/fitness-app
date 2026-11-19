@@ -9,8 +9,8 @@
 ## Technology stack
 
 - Expo SDK 58, React Native 0.88, React 19, TypeScript 6, and Expo Router. Check `package.json` for exact installed versions before using version-sensitive APIs.
-- Supabase Auth and Supabase-hosted PostgreSQL are the selected backend, but Supabase client configuration and schema are not yet present.
-- TanStack Query is the recommended server-state/cache layer, but is not currently installed. Do not import it until it has been added to `package.json` for an authorized task.
+- Supabase Auth and Supabase-hosted PostgreSQL are implemented for profiles and fitness onboarding. See `supabase/migrations/` for the current schema.
+- TanStack Query is installed and is the server-state/cache layer. Keep query keys and data access feature-scoped.
 - Do not assume any dependency exists unless it is in `package.json`. Do not add libraries or replace tooling without checking Expo SDK 58 compatibility and the task scope.
 
 ## Architecture and folders
@@ -32,13 +32,13 @@
 
 - Before writing code that uses Expo, EAS, or React Native APIs, check the Expo major version in `package.json` and use its versioned docs (`https://docs.expo.dev/versions/v58.0.0/`). Check `https://docs.expo.dev/llms.txt` and follow the relevant page for other Expo guidance. Never rely on remembered APIs when docs can verify them.
 - Use Expo Router for all navigation. Routes and layouts live in `src/app/`; `_layout.tsx` files define navigators. Use typed routes and imports from `expo-router`.
-- Use an unauthenticated auth route group and an authenticated app group. The signed-in shell should support Today, Workouts, Progress, and Profile; workout logging and detail flows belong in nested routes/stacks as needed.
+- Use an unauthenticated auth route group and an authenticated app group. The signed-in shell currently includes Today and Profile. Add Workouts and Progress navigation with their feature implementations in the corresponding roadmap phases; workout logging and detail flows belong in nested routes/stacks.
 - Gate authenticated navigation until the Supabase session has hydrated. Router guards are a UI/navigation aid only; database authorization must be enforced with RLS.
 - `ios/` and `android/` are generated native projects and currently do not exist. Do not create or edit them by hand; configure native behavior through app config and supported config plugins.
 
 ## State management and data fetching
 
-- Use React context for app-wide Supabase session state, local React state for screen-only UI and drafts, and TanStack Query for remote server state once that dependency is installed.
+- Use React context for app-wide Supabase session state, local React state for screen-only UI and drafts, and TanStack Query for remote server state.
 - Keep query keys and fetch/mutation functions feature-scoped. Represent loading, error, empty, and content states; preserve user-entered drafts after failed saves.
 - The app requires connectivity for workout logging. Do not add offline mutation queues, optimistic persistence, or offline logging flows unless product scope changes.
 

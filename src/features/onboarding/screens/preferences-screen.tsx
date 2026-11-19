@@ -45,6 +45,7 @@ export function PreferencesScreen() {
       continueLabel="Continue"
       onContinue={() => { void continueFlow(); }}
       onBack={() => { void flow.goBack(); }}
+      busy={flow.isSaving}
       saving={flow.isSaving}
       saveError={flow.saveError}
       onRetrySave={() => { void flow.retrySave(); }}
@@ -52,7 +53,7 @@ export function PreferencesScreen() {
     >
       <View style={{ gap: spacing.sm }}>
         <AppText style={{ fontWeight: "600" }}>Training days per week</AppText>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Training days per week" style={styles.row}>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Training days per week" style={[styles.row, { gap: spacing.sm }]}>
           {[1, 2, 3, 4, 5, 6, 7].map((days) => (
             <OnboardingChoice
               key={days}
@@ -66,7 +67,7 @@ export function PreferencesScreen() {
       </View>
       <View style={{ gap: spacing.sm }}>
         <AppText style={{ fontWeight: "600" }}>Preferred workout duration</AppText>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Preferred workout duration" style={styles.row}>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Preferred workout duration" style={[styles.row, { gap: spacing.sm }]}>
           {durationOptions.map((minutes) => (
             <OnboardingChoice
               key={minutes}
@@ -80,7 +81,7 @@ export function PreferencesScreen() {
       </View>
       <View style={{ gap: spacing.sm }}>
         <AppText style={{ fontWeight: "600" }}>Where do you train?</AppText>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Training location" style={styles.row}>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Training location" style={[styles.row, { gap: spacing.sm }]}>
           {([{ key: "home", label: "Home" }, { key: "gym", label: "Gym" }] as const).map((location) => (
             <OnboardingChoice
               key={location.key}
@@ -111,5 +112,5 @@ export function PreferencesScreen() {
   );
 }
 
-const styles = { row: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 8 } };
+const styles = { row: { flexDirection: "row" as const, flexWrap: "wrap" as const } };
 

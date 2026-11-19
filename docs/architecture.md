@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-This document describes the target architecture for the fitness-tracking app. Phase 1 has established the root provider boundary, Expo Router auth/app group layouts, shared theme and UI foundations, and infrastructure clients. The root index remains the original placeholder. Authentication, domain features, Supabase schema, and generated database types are not implemented yet. Build the remaining architecture incrementally; do not treat the target tree below as existing code.
+This document describes the architecture and implementation status of the fitness-tracking app. Phase 1 foundation is in place. Phase 2 authentication, profiles, and fitness onboarding are implemented with Supabase migrations, generated types, feature services, and owner-scoped RLS. Workouts and progress remain future feature phases. Keep implementing incrementally and do not treat future tree entries as existing code.
 
 The app supports Android and iOS, requires connectivity for workout logging, stores each user's own workouts, plans, progress, and body measurements, and does not support plan sharing. Web configuration remains in the starter `app.json`, but web is not a product target.
 
@@ -10,7 +10,7 @@ The app supports Android and iOS, requires connectivity for workout logging, sto
 
 - **Expo SDK 58, React Native 0.88, React 19, TypeScript 6:** mobile runtime and application UI. Confirm exact versions in `package.json` before version-sensitive changes.
 - **Expo Router:** file-based routes, stacks, tabs, deep links, and auth-aware navigation.
-- **Supabase Auth and hosted PostgreSQL:** user identity, session-backed API access, persistent domain data, and database authorization. The client is initialized in `src/lib/supabase/client.ts` from public environment variables and uses Expo SQLite local storage; auth flows and the database schema remain future work.
+- **Supabase Auth and hosted PostgreSQL:** user identity, session-backed API access, persistent domain data, and database authorization. The client is initialized in `src/lib/supabase/client.ts` from public environment variables and uses Expo SecureStore for native session persistence; auth flows and the profile/onboarding schema are implemented.
 - **React context:** app-wide auth/session state and hydration status.
 - **TanStack Query:** configured as the remote server-state cache through the root provider. Keep query keys and operations feature-scoped; keep screen-local state in React.
 
@@ -50,7 +50,7 @@ Use kebab-case filenames, `@/*` for `src/*`, and `@/assets/*` for assets. Use na
 
 ## Navigation and user flows
 
-The root layout initializes providers and waits for auth hydration before deciding which route group is available. Unauthenticated users see email sign-in/sign-up and confirmation or recovery flows. Authenticated users enter the app shell with Today, Workouts, Progress, and Profile tabs. Workout creation, logging, and detail/history screens should use nested routes/stacks as needed.
+The root layout initializes providers and waits for auth hydration before deciding which route group is available. Unauthenticated users see email sign-in/sign-up and confirmation or recovery flows. Authenticated users currently enter the Today and Profile routes. Add Workouts and Progress navigation as their feature phases are implemented. Workout creation, logging, and detail/history screens should use nested routes/stacks as needed.
 
 Use Expo Router for navigation and its typed route support. Client-side guards prevent inappropriate navigation and handle session changes; they do not grant or deny database access. Require online access for workout writes and show retryable errors while preserving user-entered drafts.
 

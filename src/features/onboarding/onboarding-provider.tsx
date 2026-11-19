@@ -1,4 +1,4 @@
-import { ActivityIndicator, BackHandler, StyleSheet, View } from "react-native";
+import { ActivityIndicator, AppState, BackHandler, StyleSheet, View } from "react-native";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { useRouter, type Href } from "expo-router";
 
@@ -54,6 +54,11 @@ function toErrorMessage(error: unknown): string {
 }
 
 export function OnboardingProvider({ children }: PropsWithChildren) {
+  const { user } = useAuth();
+  return <OnboardingSessionProvider key={user?.id ?? "signed-out"}>{children}</OnboardingSessionProvider>;
+}
+
+function OnboardingSessionProvider({ children }: PropsWithChildren) {
   const router = useRouter();
   const { user } = useAuth();
   const draftQuery = useOnboardingDraft();
@@ -67,6 +72,8 @@ export function OnboardingProvider({ children }: PropsWithChildren) {
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
   const pendingSavesRef = useRef(0);
   const persistedSnapshotRef = useRef<string | null>(null);
+  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const transitionInProgressRef = useRef(false);
 
   useEffect(() => {
     if (!draftQuery.data || !user) return;
@@ -98,27 +105,49 @@ export function OnboardingProvider({ children }: PropsWithChildren) {
   }, [saveDraft, user]);
 
   useEffect(() => {
-    if (!form || !user) return;
-    if (JSON.stringify(form) === persistedSnapshotRef.current) return;
-    const timeout = setTimeout(() => { void persist(form); }, 700);
-    return () => clearTimeout(timeout);
-  }, [form, persist, user]);
+    if (!form || !user || isSaving || transitionInProgressRef.current || JSON.stringify(form) === persistedSnapshotRef.current) return;
+    const timeout = setTimeout(() => {
+      saveTimeoutRef.current = null;
+      void persist(form);
+    }, 700);
+    saveTimeoutRef.current = timeout;
+    return () => {
+      clearTimeout(timeout);
+      if (saveTimeoutRef.current === timeout) saveTimeoutRef.current = null;
+    };
+  }, [form, isSaving, persist, user]);
+
+  useEffect(() => {
+    if (!form) return;
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active" || JSON.stringify(form) === persistedSnapshotRef.current) return;
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+      void persist(form);
+    });
+    return () => subscription.remove();
+  }, [form, persist]);
 
   const updateForm = useCallback((patch: Partial<OnboardingForm>) => {
     setForm((current) => current ? { ...current, ...patch } : current);
   }, []);
 
   const goToStep = useCallback(async (step: OnboardingStep, patch: Partial<OnboardingForm> = {}): Promise<boolean> => {
-    if (!form) return false;
+    if (!form || transitionInProgressRef.current) return false;
+    transitionInProgressRef.current = true;
     const snapshot: OnboardingForm = { ...form, ...patch, current_step: step };
     setForm(snapshot);
-    const saved = await persist(snapshot);
-    if (saved) {
-      router.replace(stepRoutes[step]);
-      return true;
+    try {
+      const saved = await persist(snapshot);
+      if (saved) {
+        router.replace(stepRoutes[step]);
+        return true;
+      }
+      setForm((current) => current ? { ...current, current_step: form.current_step } : current);
+      return false;
+    } finally {
+      transitionInProgressRef.current = false;
     }
-    setForm((current) => current ? { ...current, current_step: form.current_step } : current);
-    return false;
   }, [form, persist, router]);
 
   const goBack = useCallback(async () => {

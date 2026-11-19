@@ -9,6 +9,7 @@ jest.mock("@/lib/supabase/client", () => ({
       signOut: jest.fn(),
       resetPasswordForEmail: jest.fn(),
       verifyOtp: jest.fn(),
+      exchangeCodeForSession: jest.fn(),
       updateUser: jest.fn(),
     },
   },
@@ -16,7 +17,7 @@ jest.mock("@/lib/supabase/client", () => ({
 
 import { AuthError, type SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase/client";
-import { requestPasswordRecovery, resendConfirmation, signIn, signOut, signUp, updatePassword, verifyAuthLink } from "@/features/auth/auth-service";
+import { exchangeAuthCode, requestPasswordRecovery, resendConfirmation, signIn, signOut, signUp, updatePassword, verifyAuthLink } from "@/features/auth/auth-service";
 
 const auth = (supabase as unknown as SupabaseClient).auth;
 
@@ -65,6 +66,14 @@ describe("auth service", () => {
     await updatePassword("new-password1");
     expect(auth.verifyOtp).toHaveBeenCalledWith({ token_hash: "one-time-token-hash", type: "recovery" });
     expect(auth.updateUser).toHaveBeenCalledWith({ password: "new-password1" });
+  });
+  it("supports signup OTP confirmation and PKCE code callbacks", async () => {
+    jest.mocked(auth.verifyOtp).mockResolvedValue({ data: { user: null, session: null }, error: null });
+    jest.mocked(auth.exchangeCodeForSession).mockResolvedValue({ data: { user: null, session: null }, error: null } as never);
+    await verifyAuthLink("signup-token-hash", "signup");
+    await exchangeAuthCode("pkce-authorization-code");
+    expect(auth.verifyOtp).toHaveBeenCalledWith({ token_hash: "signup-token-hash", type: "signup" });
+    expect(auth.exchangeCodeForSession).toHaveBeenCalledWith("pkce-authorization-code");
   });
 });
 

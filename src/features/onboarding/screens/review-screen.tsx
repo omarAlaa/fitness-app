@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { useRouter } from "expo-router";
+
 
 import { OnboardingFrame } from "@/features/onboarding/components/onboarding-frame";
 import { useOnboarding } from "@/features/onboarding/onboarding-provider";
@@ -16,7 +16,7 @@ function labelFor<T extends string>(options: readonly { key: T; label: string }[
 }
 
 export function ReviewScreen() {
-  const router = useRouter();
+
   const flow = useOnboarding();
   const profile = useProfile();
   const { colors, spacing } = useAppTheme();
@@ -44,7 +44,7 @@ export function ReviewScreen() {
         p_current_weight_kg: result.data.current_weight_kg,
         p_target_weight_kg: result.data.target_weight_kg,
       });
-      router.replace("/today");
+
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "We couldn’t finish setting up your profile. Try again.");
     } finally {
@@ -66,7 +66,7 @@ export function ReviewScreen() {
       continueLabel={completing ? "Saving your plan…" : "Complete setup"}
       onContinue={() => { void finish(); }}
       onBack={() => { void flow.goBack(); }}
-      busy={completing}
+      busy={completing || flow.isSaving}
       saving={flow.isSaving}
       saveError={flow.saveError}
       onRetrySave={() => { void flow.retrySave(); }}

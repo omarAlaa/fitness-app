@@ -3,7 +3,7 @@ import * as Linking from "expo-linking";
 
 import { supabase } from "@/lib/supabase/client";
 
-export type AuthLinkType = "email" | "recovery";
+export type AuthLinkType = "signup" | "email" | "recovery";
 
 export class AuthServiceError extends Error {
   constructor(
@@ -90,6 +90,11 @@ export async function requestPasswordRecovery(email: string): Promise<void> {
 
 export async function verifyAuthLink(tokenHash: string, type: AuthLinkType): Promise<void> {
   const { error } = await getClient().auth.verifyOtp({ token_hash: tokenHash, type });
+  if (error) throw getAuthError(error, "This link is invalid or has expired. Request a new email and try again.");
+}
+
+export async function exchangeAuthCode(code: string): Promise<void> {
+  const { error } = await getClient().auth.exchangeCodeForSession(code);
   if (error) throw getAuthError(error, "This link is invalid or has expired. Request a new email and try again.");
 }
 

@@ -38,7 +38,7 @@ export function OnboardingFrame({
     <AppScreen style={{ padding: 0 }}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { padding: spacing.lg, gap: spacing.lg }]}>
-          <View style={styles.progressHeader}>
+          <View style={{ gap: spacing.sm }}>
             <AppText variant="caption" accessibilityLabel={`Step ${stepNumber} of ${onboardingSteps.length}: ${stepLabels[step]}`}>
               Step {stepNumber} of {onboardingSteps.length}
             </AppText>
@@ -56,10 +56,10 @@ export function OnboardingFrame({
         </ScrollView>
         <View style={[styles.footer, { padding: spacing.lg, gap: spacing.sm, borderTopColor: colors.border }]}>
           {saving ? <AppText variant="caption" accessibilityLiveRegion="polite">Saving your progress…</AppText> : null}
-          {saveError && onRetrySave ? <AppButton label="Retry saving" onPress={onRetrySave} disabled={busy} style={[styles.secondaryButton, { borderColor: colors.border, backgroundColor: colors.surface }]} /> : null}
-          {onBack ? <AppButton label="Back" onPress={onBack} disabled={busy} style={[styles.secondaryButton, { borderColor: colors.border, backgroundColor: colors.surface }]} /> : null}
-          {onSkip ? <AppButton label="Skip measurements" onPress={onSkip} disabled={busy} style={[styles.secondaryButton, { borderColor: colors.border, backgroundColor: colors.surface }]} /> : null}
-          <AppButton label={busy ? "Saving…" : continueLabel} onPress={onContinue} disabled={busy} />
+          {saveError && onRetrySave ? <AppButton label="Retry saving" onPress={onRetrySave} disabled={busy || saving} style={[styles.secondaryButton, { borderColor: colors.border, backgroundColor: colors.surface }]} /> : null}
+          {onBack ? <AppButton label="Back" onPress={onBack} disabled={busy || saving} style={[styles.secondaryButton, { borderColor: colors.border, backgroundColor: colors.surface }]} /> : null}
+          {onSkip ? <AppButton label="Skip measurements" onPress={onSkip} disabled={busy || saving} style={[styles.secondaryButton, { borderColor: colors.border, backgroundColor: colors.surface }]} /> : null}
+          <AppButton label={busy ? "Saving…" : continueLabel} onPress={onContinue} disabled={busy || saving} />
         </View>
       </KeyboardAvoidingView>
     </AppScreen>
@@ -69,7 +69,7 @@ export function OnboardingFrame({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1 },
-  progressHeader: { gap: 8 },
+
   progressTrack: { height: 6, borderRadius: 999, overflow: "hidden" },
   progressFill: { height: "100%", borderRadius: 999 },
   footer: { borderTopWidth: StyleSheet.hairlineWidth },

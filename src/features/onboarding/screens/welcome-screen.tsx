@@ -16,6 +16,7 @@ export function WelcomeScreen() {
       description="A few quick choices will help us tailor your workouts to your goals, experience, and training setup."
       continueLabel="Get started"
       onContinue={() => { void continueFlow(); }}
+      busy={flow.isSaving}
       saving={flow.isSaving}
       saveError={flow.saveError}
       onRetrySave={() => { void flow.retrySave(); }}

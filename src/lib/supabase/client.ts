@@ -1,4 +1,5 @@
 import "react-native-url-polyfill/auto";
+import "@/lib/supabase/crypto-polyfill";
 
 import * as SecureStore from "expo-secure-store";
 import { createClient } from "@supabase/supabase-js";

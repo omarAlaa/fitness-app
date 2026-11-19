@@ -58,6 +58,7 @@ export function MeasurementsScreen() {
       onContinue={() => { void continueFlow(); }}
       onBack={() => { void flow.goBack(); }}
       onSkip={() => { void skip(); }}
+      busy={flow.isSaving}
       saving={flow.isSaving}
       saveError={flow.saveError}
       onRetrySave={() => { void flow.retrySave(); }}

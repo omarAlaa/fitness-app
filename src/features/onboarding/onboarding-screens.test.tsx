@@ -138,7 +138,7 @@ describe("fitness onboarding screens", () => {
     });
     await fireEvent.press(screen.getByText("Complete setup"));
     expect(mockFlow.complete).toHaveBeenCalled();
-    expect(mockRouter.replace).toHaveBeenCalledWith("/today");
+    expect(mockRouter.replace).not.toHaveBeenCalled();
   });
 
   it("supports back navigation from experience", async () => {

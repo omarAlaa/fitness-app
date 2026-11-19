@@ -2,7 +2,7 @@
 
 ## Status and design rules
 
-This is the proposed logical schema for the self-service, online-only app; no Supabase project or migrations currently exist in the repository. Implement the model through reviewed SQL migrations under `supabase/migrations/`, then generate TypeScript database types from the resulting schema. Treat names and fields as a starting contract to refine only when a feature's requirements demand it.
+This document describes the logical schema for the self-service, online-only app. Supabase migrations currently implement `profiles`, `fitness_goals`, `training_preferences`, `body_measurements`, and `onboarding_drafts`; workout plans and session tables remain future work. See `supabase/migrations/` for the applied schema and `src/lib/supabase/database.types.ts` for generated client types. Treat the future workout model below as a starting contract to refine when those features are implemented.
 
 Use PostgreSQL UUID primary keys (except `profiles.id`, which matches the Supabase Auth user ID), `timestamptz` for instants, foreign keys for relationships, and constraints for required values and valid ranges. Store each user's private records with an owner association. Do not add sharing, offline-sync metadata, or a separate stored progress table in v1.
 
