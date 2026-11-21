@@ -25,10 +25,15 @@ export interface ExerciseFilters {
 }
 
 export interface ExercisePage {
-  items: Exercise[];
+  items: ExerciseListItem[];
   nextOffset: number | null;
 }
 
+export interface ExerciseListItem {
+  exercise: Exercise;
+  primaryMuscleGroups: MuscleGroup[];
+  equipment: Equipment[];
+}
 export interface ExerciseDetail {
   exercise: Exercise;
   category: ExerciseCategory;

@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuth } from "@/features/auth/auth-provider";
 import { fetchExercises, getExerciseById, getExerciseTaxonomy } from "@/features/exercises/exercise-service";
@@ -13,6 +13,19 @@ export const exerciseQueryKeys = {
   taxonomy: () => ["exercises", "taxonomy"] as const,
 };
 
+export function useInfiniteExercises(filters: Omit<ExerciseFilters, "offset"> = {}) {
+  const { user } = useAuth();
+  return useInfiniteQuery({
+    queryKey: exerciseQueryKeys.list(filters),
+    queryFn: ({ pageParam }) => {
+      if (!user) throw new Error("Sign in to browse exercises.");
+      return fetchExercises({ ...filters, offset: pageParam });
+    },
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) => lastPage.nextOffset ?? undefined,
+    enabled: Boolean(user),
+  });
+}
 export function useExercises(filters: ExerciseFilters = {}) {
   const { user } = useAuth();
   return useQuery({

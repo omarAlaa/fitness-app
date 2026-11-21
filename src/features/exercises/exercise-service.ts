@@ -7,6 +7,7 @@ import type {
   ExerciseDetail,
   ExerciseFilters,
   ExerciseInstruction,
+  ExerciseListItem,
   ExerciseMediaRecord,
   ExercisePage,
   ExerciseTargetRole,
@@ -107,10 +108,30 @@ export async function fetchExercises(filters: ExerciseFilters = {}): Promise<Exe
   if (error) throwSafeError(error);
 
   const hasMore = data.length > limit;
-  return {
-    items: (hasMore ? data.slice(0, limit) : data) as Exercise[],
-    nextOffset: hasMore ? offset + limit : null,
-  };
+  const exercises = (hasMore ? data.slice(0, limit) : data) as Exercise[];
+  const ids = exercises.map((exercise) => exercise.id);
+  const [muscleLinks, equipmentLinks] = ids.length ? await Promise.all([
+    client.from("exercise_muscle_groups").select("exercise_id,muscle_group_id,target_role").in("exercise_id", ids),
+    client.from("exercise_equipment").select("exercise_id,equipment_id").in("exercise_id", ids),
+  ]) : [{ data: [], error: null }, { data: [], error: null }];
+  if (muscleLinks.error) throwSafeError(muscleLinks.error);
+  if (equipmentLinks.error) throwSafeError(equipmentLinks.error);
+  const muscleIds = [...new Set(muscleLinks.data.map((link) => link.muscle_group_id))];
+  const equipmentIds = [...new Set(equipmentLinks.data.map((link) => link.equipment_id))];
+  const [muscleResult, equipmentResult] = await Promise.all([
+    muscleIds.length ? client.from("muscle_groups").select("*").in("id", muscleIds) : Promise.resolve({ data: [] as MuscleGroup[], error: null }),
+    equipmentIds.length ? client.from("equipment").select("*").in("id", equipmentIds) : Promise.resolve({ data: [] as Equipment[], error: null }),
+  ]);
+  if (muscleResult.error) throwSafeError(muscleResult.error);
+  if (equipmentResult.error) throwSafeError(equipmentResult.error);
+  const musclesById = new Map(muscleResult.data.map((muscle) => [muscle.id, muscle]));
+  const equipmentById = new Map(equipmentResult.data.map((item) => [item.id, item]));
+  const items: ExerciseListItem[] = exercises.map((exercise) => ({
+    exercise,
+    primaryMuscleGroups: muscleLinks.data.flatMap((link) => link.exercise_id === exercise.id && link.target_role === "primary" && musclesById.has(link.muscle_group_id) ? [musclesById.get(link.muscle_group_id)!] : []),
+    equipment: equipmentLinks.data.flatMap((link) => link.exercise_id === exercise.id && equipmentById.has(link.equipment_id) ? [equipmentById.get(link.equipment_id)!] : []),
+  }));
+  return { items, nextOffset: hasMore ? offset + limit : null };
 }
 
 export async function searchExercises(

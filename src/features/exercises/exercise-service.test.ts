@@ -54,7 +54,7 @@ describe("exercise service", () => {
     mockFrom
       .mockReturnValueOnce(muscleQuery as never)
       .mockReturnValueOnce(equipmentQuery as never)
-      .mockReturnValueOnce(listQuery as never);
+      .mockReturnValueOnce(listQuery as never).mockReturnValueOnce(query([]) as never).mockReturnValueOnce(query([]) as never);
 
     const page = await fetchExercises({
       muscleGroupId: "chest-id",
@@ -63,7 +63,7 @@ describe("exercise service", () => {
       limit: 2,
     });
 
-    expect(page.items.map((exercise) => exercise.id)).toEqual(["exercise-2"]);
+    expect(page.items.map((item) => item.exercise.id)).toEqual(["exercise-2"]);
     expect(page.nextOffset).toBeNull();
     expect(muscleQuery.eq).toHaveBeenCalledWith("muscle_group_id", "chest-id");
     expect(equipmentQuery.eq).toHaveBeenCalledWith("equipment_id", "dumbbells-id");
@@ -75,17 +75,17 @@ describe("exercise service", () => {
 
   it("searches by partial name and fetches the following page without changing the offset contract", async () => {
     const first = query([row("1", "Barbell bench press"), row("2", "Dumbbell bench press"), row("3", "Bench dip")]);
-    mockFrom.mockReturnValueOnce(first as never);
+    mockFrom.mockReturnValueOnce(first as never).mockReturnValueOnce(query([]) as never).mockReturnValueOnce(query([]) as never);
     const firstPage = await searchExercises("bench", { limit: 2 });
     expect(first.ilike).toHaveBeenCalledWith("name", "%bench%");
-    expect(firstPage.items.map((exercise) => exercise.id)).toEqual(["1", "2"]);
+    expect(firstPage.items.map((item) => item.exercise.id)).toEqual(["1", "2"]);
     expect(firstPage.nextOffset).toBe(2);
 
     const second = query([row("3", "Bench dip")]);
-    mockFrom.mockReturnValueOnce(second as never);
+    mockFrom.mockReturnValueOnce(second as never).mockReturnValueOnce(query([]) as never).mockReturnValueOnce(query([]) as never);
     const secondPage = await fetchExercises({ search: "bench", limit: 2, offset: firstPage.nextOffset ?? 0 });
     expect(second.range).toHaveBeenCalledWith(2, 4);
-    expect(secondPage.items.map((exercise) => exercise.id)).toEqual(["3"]);
+    expect(secondPage.items.map((item) => item.exercise.id)).toEqual(["3"]);
     expect(secondPage.nextOffset).toBeNull();
   });
 
@@ -113,6 +113,19 @@ describe("exercise service", () => {
     expect(detail.equipment[0]?.slug).toBe("bodyweight");
   });
 
+  it("adds primary muscle and equipment labels to list page items", async () => {
+    mockFrom
+      .mockReturnValueOnce(query([row("exercise-1", "Push-up")]) as never)
+      .mockReturnValueOnce(query([{ exercise_id: "exercise-1", muscle_group_id: "chest-id", target_role: "primary" }]) as never)
+      .mockReturnValueOnce(query([{ exercise_id: "exercise-1", equipment_id: "bodyweight-id" }]) as never)
+      .mockReturnValueOnce(query([{ id: "chest-id", slug: "chest", name: "Chest", sort_order: 1 }]) as never)
+      .mockReturnValueOnce(query([{ id: "bodyweight-id", slug: "bodyweight", name: "Bodyweight", sort_order: 1 }]) as never);
+
+    const page = await fetchExercises();
+    expect(page.items[0]?.exercise.name).toBe("Push-up");
+    expect(page.items[0]?.primaryMuscleGroups.map((group) => group.name)).toEqual(["Chest"]);
+    expect(page.items[0]?.equipment.map((item) => item.name)).toEqual(["Bodyweight"]);
+  });
   it("maps unauthenticated catalog reads to a safe service error", async () => {
     const denied = query(null, { code: "42501" });
     mockFrom.mockReturnValueOnce(denied as never);
