@@ -6,6 +6,8 @@ import { createClient } from "@supabase/supabase-js";
 import { Platform } from "react-native";
 import type { Database } from "@/lib/supabase/database.types";
 
+import type { AppDatabase } from '@/features/workouts/workout-database.types';
+
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const supabasePublishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
@@ -17,7 +19,7 @@ export const secureSessionStorage = {
 
 export const supabase =
   supabaseUrl && supabasePublishableKey
-    ? createClient<Database>(supabaseUrl, supabasePublishableKey, {
+    ? createClient<Database & AppDatabase>(supabaseUrl, supabasePublishableKey, {
         auth: {
           ...(Platform.OS !== "web" ? { storage: secureSessionStorage } : {}),
           autoRefreshToken: true,
