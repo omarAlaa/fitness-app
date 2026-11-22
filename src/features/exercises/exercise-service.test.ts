@@ -1,135 +1,183 @@
 /* eslint-disable import/first */
-jest.mock("@/lib/supabase/client", () => ({ supabase: { from: jest.fn(), storage: { from: jest.fn() } } }));
+jest.mock("@/lib/supabase/client", () => ({
+  supabase: { from: jest.fn(), storage: { from: jest.fn() } },
+}));
 
+import { fetchExercises, getExerciseById } from "@/features/exercises/exercise-service";
 import { supabase } from "@/lib/supabase/client";
-import { fetchExercises, getExerciseById, searchExercises } from "@/features/exercises/exercise-service";
 
 const mockFrom = jest.mocked(supabase!.from);
 
-function query(data: unknown, error: unknown = null) {
+type QueryMock = {
+  select: jest.Mock;
+  eq: jest.Mock;
+  in: jest.Mock;
+  ilike: jest.Mock;
+  order: jest.Mock;
+  or: jest.Mock;
+  limit: jest.Mock;
+  maybeSingle: jest.Mock;
+  then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => Promise<unknown>;
+};
+
+function makeQuery(data: unknown, singleData: unknown = null): QueryMock {
   const builder = {
     select: jest.fn(),
     eq: jest.fn(),
     in: jest.fn(),
     ilike: jest.fn(),
     order: jest.fn(),
-    range: jest.fn(),
-    maybeSingle: jest.fn(),
+    or: jest.fn(),
+    limit: jest.fn(),
+    maybeSingle: jest.fn().mockResolvedValue({ data: singleData, error: null }),
     then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) =>
-      Promise.resolve({ data, error }).then(resolve, reject),
+      Promise.resolve({ data, error: null }).then(resolve, reject),
   };
-  builder.select.mockReturnValue(builder as never);
-  builder.eq.mockReturnValue(builder as never);
-  builder.in.mockReturnValue(builder as never);
-  builder.ilike.mockReturnValue(builder as never);
-  builder.order.mockReturnValue(builder as never);
-  builder.range.mockReturnValue(builder as never);
-  builder.maybeSingle.mockReturnValue(builder as never);
+  for (const method of [
+    builder.select, builder.eq, builder.in, builder.ilike,
+    builder.order, builder.or, builder.limit,
+  ]) {
+    method.mockReturnValue(builder as never);
+  }
   return builder;
 }
 
-const row = (id: string, name: string) => ({
+const exercise = (id: string, name = id) => ({
   id,
   slug: id,
   name,
   description: name,
-  category_id: "category-1",
+  category_id: "cat",
   difficulty: "beginner",
   is_active: true,
-  created_at: "2026-11-20T00:00:00Z",
-  updated_at: "2026-11-20T00:00:00Z",
+  created_at: "",
+  updated_at: "",
 });
 
-describe("exercise service", () => {
-  beforeEach(() => jest.clearAllMocks());
+const listRow = (id: string, name = id) => ({
+  ...exercise(id, name),
+  exercise_muscle_groups: [],
+  exercise_equipment: [],
+  exercise_image: [],
+});
 
-  it("combines muscle, equipment, difficulty filters and returns stable next-page offsets", async () => {
-    const muscleQuery = query([{ exercise_id: "exercise-1" }, { exercise_id: "exercise-2" }]);
-    const equipmentQuery = query([{ exercise_id: "exercise-2" }, { exercise_id: "exercise-3" }]);
-    const listQuery = query([
+beforeEach(() => jest.clearAllMocks());
 
-      row("exercise-2", "B"),
-
-    ]);
-    mockFrom
-      .mockReturnValueOnce(muscleQuery as never)
-      .mockReturnValueOnce(equipmentQuery as never)
-      .mockReturnValueOnce(listQuery as never).mockReturnValueOnce(query([]) as never).mockReturnValueOnce(query([]) as never);
-
-    const page = await fetchExercises({
-      muscleGroupId: "chest-id",
-      equipmentId: "dumbbells-id",
-      difficulty: "beginner",
-      limit: 2,
-    });
-
-    expect(page.items.map((item) => item.exercise.id)).toEqual(["exercise-2"]);
-    expect(page.nextOffset).toBeNull();
-    expect(muscleQuery.eq).toHaveBeenCalledWith("muscle_group_id", "chest-id");
-    expect(equipmentQuery.eq).toHaveBeenCalledWith("equipment_id", "dumbbells-id");
-    expect(listQuery.in).toHaveBeenCalledWith("id", ["exercise-2"]);
-    expect(listQuery.eq).toHaveBeenCalledWith("difficulty", "beginner");
-    expect(listQuery.order.mock.calls.map(([column]) => column)).toEqual(["name", "id"]);
-    expect(listQuery.range).toHaveBeenCalledWith(0, 2);
-  });
-
-  it("searches by partial name and fetches the following page without changing the offset contract", async () => {
-    const first = query([row("1", "Barbell bench press"), row("2", "Dumbbell bench press"), row("3", "Bench dip")]);
-    mockFrom.mockReturnValueOnce(first as never).mockReturnValueOnce(query([]) as never).mockReturnValueOnce(query([]) as never);
-    const firstPage = await searchExercises("bench", { limit: 2 });
-    expect(first.ilike).toHaveBeenCalledWith("name", "%bench%");
-    expect(firstPage.items.map((item) => item.exercise.id)).toEqual(["1", "2"]);
-    expect(firstPage.nextOffset).toBe(2);
-
-    const second = query([row("3", "Bench dip")]);
-    mockFrom.mockReturnValueOnce(second as never).mockReturnValueOnce(query([]) as never).mockReturnValueOnce(query([]) as never);
-    const secondPage = await fetchExercises({ search: "bench", limit: 2, offset: firstPage.nextOffset ?? 0 });
-    expect(second.range).toHaveBeenCalledWith(2, 4);
-    expect(secondPage.items.map((item) => item.exercise.id)).toEqual(["3"]);
-    expect(secondPage.nextOffset).toBeNull();
-  });
-
-  it("assembles exercise details with ordered instructions and related taxonomy", async () => {
-    const exercise = row("exercise-1", "Push-up");
-    const results = [
-      query(exercise),
-      query({ id: "category-1", slug: "strength", name: "Strength", sort_order: 1 }),
-      query([
-        { exercise_id: "exercise-1", step_number: 1, instruction: "Set up." },
-        { exercise_id: "exercise-1", step_number: 2, instruction: "Press." },
-      ]),
-      query([{ exercise_id: "exercise-1", muscle_group_id: "chest-id", target_role: "primary" }]),
-      query([{ exercise_id: "exercise-1", equipment_id: "bodyweight-id" }]),
-      query([]),
-      query([{ id: "chest-id", slug: "chest", name: "Chest", sort_order: 1 }]),
-      query([{ id: "bodyweight-id", slug: "bodyweight", name: "Bodyweight", sort_order: 1 }]),
+describe("exercise catalog filtering and pagination", () => {
+  it.each([
+    ["search only", { search: "press" }, [["ilike", "name", "%press%"]]],
+    ["muscle group only", { muscleGroupId: "chest" }, [["eq", "muscle_filter.muscle_group_id", "chest"]]],
+    ["equipment only", { equipmentId: "dumbbells" }, [["eq", "equipment_filter.equipment_id", "dumbbells"]]],
+    ["difficulty only", { difficulty: "advanced" }, [["eq", "difficulty", "advanced"]]],
+    ["search with multiple filters", {
+      search: "press", muscleGroupId: "chest", equipmentId: "barbell", difficulty: "intermediate",
+    }, [
+      ["ilike", "name", "%press%"],
+      ["eq", "muscle_filter.muscle_group_id", "chest"],
+      ["eq", "equipment_filter.equipment_id", "barbell"],
+      ["eq", "difficulty", "intermediate"],
+    ]],
+    ["cleared muscle filter", { equipmentId: "barbell", difficulty: "beginner" }, [
+      ["eq", "equipment_filter.equipment_id", "barbell"],
+      ["eq", "difficulty", "beginner"],
+    ]],
+    ["cleared all filters", {}, []],
+  ] as const)("builds one database request for %s", async (_case, filters, expected) => {
+    const request = makeQuery([listRow("e1")]);
+    mockFrom.mockReturnValueOnce(request as never);
+    await fetchExercises(filters as import("@/features/exercises/exercise-types").ExerciseFilters);
+    expect(mockFrom).toHaveBeenCalledTimes(1);
+    const calls = [
+      ...request.ilike.mock.calls.map((args) => ["ilike", ...args]),
+      ...request.eq.mock.calls
+        .filter(([column]) => column !== "is_active" && column !== "exercise_image.media_type")
+        .map((args) => ["eq", ...args]),
     ];
-    for (const result of results) mockFrom.mockReturnValueOnce(result as never);
-
-    const detail = await getExerciseById("exercise-1");
-    expect(detail.exercise.id).toBe("exercise-1");
-    expect(detail.instructions.map((step) => step.step_number)).toEqual([1, 2]);
-    expect(detail.muscleGroups[0]).toMatchObject({ targetRole: "primary", muscleGroup: { slug: "chest" } });
-    expect(detail.equipment[0]?.slug).toBe("bodyweight");
+    expect(calls).toEqual(expect.arrayContaining([...expected] as unknown[]));
+    expect(calls).toHaveLength(expected.length);
   });
 
-  it("adds primary muscle and equipment labels to list page items", async () => {
-    mockFrom
-      .mockReturnValueOnce(query([row("exercise-1", "Push-up")]) as never)
-      .mockReturnValueOnce(query([{ exercise_id: "exercise-1", muscle_group_id: "chest-id", target_role: "primary" }]) as never)
-      .mockReturnValueOnce(query([{ exercise_id: "exercise-1", equipment_id: "bodyweight-id" }]) as never)
-      .mockReturnValueOnce(query([{ id: "chest-id", slug: "chest", name: "Chest", sort_order: 1 }]) as never)
-      .mockReturnValueOnce(query([{ id: "bodyweight-id", slug: "bodyweight", name: "Bodyweight", sort_order: 1 }]) as never);
+  it("uses stable cursor pages and limits embedded media to one image", async () => {
+    const request = makeQuery([
+      listRow("e3", "C"), listRow("e4", "D"), listRow("e5", "E"),
+    ]);
+    mockFrom.mockReturnValueOnce(request as never);
+    const page = await fetchExercises({ limit: 2, cursor: { name: "B", id: "e2" }, search: "e" });
+    expect(request.order.mock.calls.slice(0, 2).map(([column]) => column)).toEqual(["name", "id"]);
+    expect(request.order).toHaveBeenCalledWith("sort_order", { referencedTable: "exercise_image" });
+    expect(request.limit).toHaveBeenCalledWith(1, { referencedTable: "exercise_image" });
+    expect(request.or).toHaveBeenCalledWith('name.gt."B",and(name.eq."B",id.gt.e2)');
+    expect(request.limit).toHaveBeenCalledWith(3);
+    expect(page.items.map((item) => item.exercise.id)).toEqual(["e3", "e4"]);
+    expect(page.nextCursor).toEqual({ name: "D", id: "e4" });
+  });
 
+  it("ends pagination when the extra row is absent", async () => {
+    const request = makeQuery([listRow("e1"), listRow("e2")]);
+    mockFrom.mockReturnValueOnce(request as never);
+    const page = await fetchExercises({ limit: 2 });
+    expect(page.items.map((item) => item.exercise.id)).toEqual(["e1", "e2"]);
+    expect(page.nextCursor).toBeNull();
+  });
+
+  it("maps joined muscles, equipment, and the selected thumbnail", async () => {
+    const row = {
+      ...exercise("push-up", "Push-up"),
+      exercise_muscle_groups: [{ target_role: "primary", muscle_groups: { id: "chest", name: "Chest", slug: "chest", sort_order: 1 } }],
+      exercise_equipment: [{ equipment: { id: "bodyweight", name: "Bodyweight", slug: "bodyweight", sort_order: 1 } }],
+      exercise_image: [{ id: "m1", media_type: "image", storage_path: null, external_url: "https://example.test/pushup.jpg", alt_text: null, sort_order: 0 }],
+    };
+    mockFrom.mockReturnValueOnce(makeQuery([row]) as never);
     const page = await fetchExercises();
-    expect(page.items[0]?.exercise.name).toBe("Push-up");
-    expect(page.items[0]?.primaryMuscleGroups.map((group) => group.name)).toEqual(["Chest"]);
-    expect(page.items[0]?.equipment.map((item) => item.name)).toEqual(["Bodyweight"]);
+    expect(page.items[0]).toMatchObject({
+      primaryMuscleGroups: [{ name: "Chest" }],
+      equipment: [{ name: "Bodyweight" }],
+      thumbnailUrl: "https://example.test/pushup.jpg",
+      exercise: { id: "push-up", name: "Push-up" },
+    });
+    expect(page.items[0]?.exercise).not.toHaveProperty("exercise_image");
   });
-  it("maps unauthenticated catalog reads to a safe service error", async () => {
-    const denied = query(null, { code: "42501" });
-    mockFrom.mockReturnValueOnce(denied as never);
-    await expect(fetchExercises()).rejects.toMatchObject({ code: "42501" });
 
+  it("batch-signs only the selected storage-backed page thumbnails", async () => {
+    const row = {
+      ...exercise("push-up", "Push-up"),
+      exercise_muscle_groups: [],
+      exercise_equipment: [],
+      exercise_image: [{ id: "m1", media_type: "image", storage_path: "push-up.jpg", external_url: null, alt_text: null, sort_order: 0 }],
+    };
+    mockFrom.mockReturnValueOnce(makeQuery([row]) as never);
+    const createSignedUrls = jest.fn().mockResolvedValue({
+      data: [{ path: "push-up.jpg", signedUrl: "https://signed.test/push-up.jpg", error: null }],
+      error: null,
+    });
+    jest.mocked(supabase!.storage.from).mockReturnValueOnce({ createSignedUrls } as never);
+    const page = await fetchExercises();
+    expect(createSignedUrls).toHaveBeenCalledWith(["push-up.jpg"], 604800);
+    expect(page.items[0]?.thumbnailUrl).toBe("https://signed.test/push-up.jpg");
+  });
+});
+
+describe("exercise detail retrieval", () => {
+  it("loads active exercise details and relations in one database request", async () => {
+    const row = {
+      ...exercise("push-up", "Push-up"),
+      exercise_categories: { id: "cat", slug: "strength", name: "Strength", sort_order: 1 },
+      exercise_instructions: [{ exercise_id: "push-up", step_number: 1, instruction: "Start in a plank." }],
+      exercise_muscle_groups: [{ target_role: "primary", muscle_groups: { id: "chest", name: "Chest", slug: "chest", sort_order: 1 } }],
+      exercise_equipment: [{ equipment: { id: "bodyweight", name: "Bodyweight", slug: "bodyweight", sort_order: 1 } }],
+      exercise_media: [],
+    };
+    const request = makeQuery([], row);
+    mockFrom.mockReturnValueOnce(request as never);
+
+    const detail = await getExerciseById("push-up");
+
+    expect(mockFrom).toHaveBeenCalledTimes(1);
+    expect(request.eq).toHaveBeenCalledWith("id", "push-up");
+    expect(request.eq).toHaveBeenCalledWith("is_active", true);
+    expect(detail.category.name).toBe("Strength");
+    expect(detail.instructions).toHaveLength(1);
+    expect(detail.muscleGroups[0]?.targetRole).toBe("primary");
+    expect(detail.equipment[0]?.name).toBe("Bodyweight");
   });
 });

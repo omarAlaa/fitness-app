@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Keyboard, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter, type Href } from "expo-router";
 
@@ -48,22 +48,43 @@ export function ExerciseLibraryScreen() {
   );
   const exercises = useInfiniteExercises(filters);
   const taxonomy = useExerciseTaxonomy();
-  const items = exercises.data?.pages.flatMap((page) => page.items) ?? [];
+  const { fetchNextPage, hasNextPage, isFetchingNextPage, refetch } = exercises;
+  const items = useMemo(
+    () => exercises.data?.pages.flatMap((page) => page.items) ?? [],
+    [exercises.data?.pages],
+  );
   const hasActiveFilters = Boolean(search || muscleGroupId || equipmentId || difficulty);
 
-  const clearFilters = () => {
+  const clearFilters = useCallback(() => {
     setSearch("");
     setSearchFilter("");
     setMuscleGroupId("");
     setEquipmentId("");
     setDifficulty("");
-  };
+  }, []);
+
+  const handleOpenExercise = useCallback((id: string) => {
+    Keyboard.dismiss();
+    router.push(
+      { pathname: "/(app)/exercises/[id]", params: { id } } as unknown as Href,
+    );
+  }, [router]);
+
+  const handleEndReached = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) {
+      void fetchNextPage();
+    }
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+
+  const handleRefresh = useCallback(() => {
+    void refetch();
+  }, [refetch]);
 
   const header = (
     <View style={[styles.header, { padding: spacing.lg, gap: spacing.md }]}>
       <View>
         <AppText variant="title">Find an exercise</AppText>
-        <AppText variant="caption">Search by name or training setup</AppText>
+        <AppText variant="caption">Search by exercise name</AppText>
       </View>
       <ExerciseSearchBar value={search} onChangeText={setSearch} />
       {taxonomy.data ? (
@@ -129,19 +150,10 @@ export function ExerciseLibraryScreen() {
         header={header}
         empty={empty}
         footer={footer}
-        onOpen={(id) => {
-          Keyboard.dismiss();
-          router.push(
-            { pathname: "/(app)/exercises/[id]", params: { id } } as unknown as Href,
-          );
-        }}
-        onEndReached={() => {
-          if (exercises.hasNextPage && !exercises.isFetchingNextPage) {
-            void exercises.fetchNextPage();
-          }
-        }}
+        onOpen={handleOpenExercise}
+        onEndReached={handleEndReached}
         refreshing={exercises.isRefetching && !exercises.isFetchingNextPage}
-        onRefresh={() => void exercises.refetch()}
+        onRefresh={handleRefresh}
       />
     </AppScreen>
   );

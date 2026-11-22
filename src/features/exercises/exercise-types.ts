@@ -15,25 +15,32 @@ export type MuscleGroup = Database["public"]["Tables"]["muscle_groups"]["Row"];
 export type Equipment = Database["public"]["Tables"]["equipment"]["Row"];
 export type ExerciseCategory = Database["public"]["Tables"]["exercise_categories"]["Row"];
 
+export interface ExerciseCursor {
+  name: string;
+  id: string;
+}
+
 export interface ExerciseFilters {
   search?: string;
   muscleGroupId?: string;
   equipmentId?: string;
   difficulty?: ExerciseDifficulty;
   limit?: number;
-  offset?: number;
+  cursor?: ExerciseCursor | null;
 }
 
 export interface ExercisePage {
   items: ExerciseListItem[];
-  nextOffset: number | null;
+  nextCursor: ExerciseCursor | null;
 }
 
 export interface ExerciseListItem {
   exercise: Exercise;
   primaryMuscleGroups: MuscleGroup[];
   equipment: Equipment[];
+  thumbnailUrl: string | null;
 }
+
 export interface ExerciseDetail {
   exercise: Exercise;
   category: ExerciseCategory;

@@ -1,9 +1,9 @@
-import type { ReactElement } from "react";
-import { FlatList, RefreshControl } from "react-native";
+import { useCallback, type ReactElement } from "react";
+import { FlatList, RefreshControl, type ListRenderItemInfo } from "react-native";
 
 import type { ExerciseListItem } from "@/features/exercises/exercise-types";
-import { useAppTheme } from "@/shared/theme/theme-provider";
 import { ExerciseCard } from "@/features/exercises/components/exercise-card";
+import { useAppTheme } from "@/shared/theme/theme-provider";
 
 type ExerciseListProps = {
   items: ExerciseListItem[];
@@ -27,14 +27,18 @@ export function ExerciseList({
   onRefresh,
 }: ExerciseListProps) {
   const { colors } = useAppTheme();
+  const renderItem = useCallback(
+    ({ item }: ListRenderItemInfo<ExerciseListItem>) => (
+      <ExerciseCard item={item} onOpen={onOpen} />
+    ),
+    [onOpen],
+  );
 
   return (
     <FlatList
       data={items}
       keyExtractor={(item) => item.exercise.id}
-      renderItem={({ item }) => (
-        <ExerciseCard item={item} onPress={() => onOpen(item.exercise.id)} />
-      )}
+      renderItem={renderItem}
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
       ListFooterComponent={footer}

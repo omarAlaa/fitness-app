@@ -14,7 +14,7 @@ const chest = { id: "muscle-1", name: "Chest", slug: "chest", sort_order: 1 };
 const item = { exercise, primaryMuscleGroups: [chest], equipment: [] };
 
 function listResult(overrides: Record<string, unknown> = {}) {
- return { data: { pages: [{ items: [item], nextOffset: null }] }, isPending: false, isError: false, isRefetching: false, isFetchingNextPage: false, isFetchNextPageError: false, hasNextPage: false, fetchNextPage: jest.fn(), refetch: jest.fn(), ...overrides } as never;
+ return { data: { pages: [{ items: [item], nextCursor: null }] }, isPending: false, isError: false, isRefetching: false, isFetchingNextPage: false, isFetchNextPageError: false, hasNextPage: false, fetchNextPage: jest.fn(), refetch: jest.fn(), ...overrides } as never;
 }
 beforeEach(() => {
  jest.clearAllMocks(); mockList.mockReset(); mockTaxonomy.mockReset();

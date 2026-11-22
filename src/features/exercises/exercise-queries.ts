@@ -2,30 +2,34 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 
 import { useAuth } from "@/features/auth/auth-provider";
 import { fetchExercises, getExerciseById, getExerciseTaxonomy } from "@/features/exercises/exercise-service";
-import type { ExerciseFilters } from "@/features/exercises/exercise-types";
+import type { ExerciseCursor, ExerciseFilters } from "@/features/exercises/exercise-types";
 
 export const exerciseQueryKeys = {
   all: ["exercises"] as const,
   lists: () => ["exercises", "list"] as const,
-  list: (filters: ExerciseFilters) => ["exercises", "list", filters] as const,
+  list: (filters: ExerciseFilters) => ["exercises", "list", "standard", filters] as const,
+  infiniteLists: () => ["exercises", "infinite-list"] as const,
+  infiniteList: (filters: Omit<ExerciseFilters, "cursor">) => ["exercises", "infinite-list", filters] as const,
   details: () => ["exercises", "detail"] as const,
   detail: (exerciseId: string) => ["exercises", "detail", exerciseId] as const,
   taxonomy: () => ["exercises", "taxonomy"] as const,
 };
 
-export function useInfiniteExercises(filters: Omit<ExerciseFilters, "offset"> = {}) {
+export function useInfiniteExercises(filters: Omit<ExerciseFilters, "cursor"> = {}) {
   const { user } = useAuth();
   return useInfiniteQuery({
-    queryKey: exerciseQueryKeys.list(filters),
+    queryKey: exerciseQueryKeys.infiniteList(filters),
     queryFn: ({ pageParam }) => {
       if (!user) throw new Error("Sign in to browse exercises.");
-      return fetchExercises({ ...filters, offset: pageParam });
+      return fetchExercises({ ...filters, cursor: pageParam as ExerciseCursor | null });
     },
-    initialPageParam: 0,
-    getNextPageParam: (lastPage) => lastPage.nextOffset ?? undefined,
+    initialPageParam: null as ExerciseCursor | null,
+    staleTime: 30_000,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: Boolean(user),
   });
 }
+
 export function useExercises(filters: ExerciseFilters = {}) {
   const { user } = useAuth();
   return useQuery({
@@ -67,3 +71,4 @@ export function useInvalidateExercises() {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: exerciseQueryKeys.all });
 }
+
