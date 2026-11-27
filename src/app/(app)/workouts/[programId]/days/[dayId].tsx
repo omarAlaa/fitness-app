@@ -1,0 +1,2 @@
+import { WorkoutDayBuilderScreen } from "@/features/workouts/screens/workout-management-screens";
+export default WorkoutDayBuilderScreen;

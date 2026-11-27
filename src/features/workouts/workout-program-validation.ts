@@ -11,7 +11,7 @@ export const workoutDayInputSchema = z.object({
 export const workoutExerciseInputSchema = z.object({
   exercise_id: z.string().uuid(),
   sets: z.number().int().min(1).max(100),
-  target_reps: z.number().int().min(1).max(1000),
+  target_reps: z.number().int().min(1).max(1000).nullable().optional(),
   target_reps_min: z.number().int().min(1).max(1000).nullable().optional(),
   target_reps_max: z.number().int().min(1).max(1000).nullable().optional(),
   target_weight_kg: z.number().min(0).max(2000).nullable().optional(),
@@ -25,8 +25,7 @@ export const workoutExerciseInputSchema = z.object({
   if (hasMin !== hasMax) return false;
   if (!hasMin || !hasMax) return true;
   return min <= max
-    && prescription.target_reps >= min
-    && prescription.target_reps <= max;
+    && (prescription.target_reps == null || (prescription.target_reps >= min && prescription.target_reps <= max));
 }, {
   error: 'Enter a valid repetition range containing the target repetitions.',
   path: ['target_reps_max'],

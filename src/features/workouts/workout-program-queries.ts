@@ -34,49 +34,49 @@ function useInvalidateWorkoutPrograms() {
 
 export function useCreateWorkoutProgram() {
   const invalidate = useInvalidateWorkoutPrograms();
-  return useMutation({ mutationFn: (input: WorkoutProgramInput) => service.createWorkoutProgram(input), onSuccess: invalidate });
+  return useMutation({ mutationFn: (input: WorkoutProgramInput) => service.createWorkoutProgram(input), onSettled: invalidate });
 }
 export function useUpdateWorkoutProgram() {
   const invalidate = useInvalidateWorkoutPrograms();
-  return useMutation({ mutationFn: ({ programId, input }: { programId: string; input: WorkoutProgramDetailsUpdate }) => service.updateWorkoutProgram(programId, input), onSuccess: invalidate });
+  return useMutation({ mutationFn: ({ programId, input, expectedUpdatedAt }: { programId: string; input: WorkoutProgramDetailsUpdate; expectedUpdatedAt: string }) => service.updateWorkoutProgram(programId, input, expectedUpdatedAt), onSettled: invalidate });
 }
 export function useDeleteWorkoutProgram() {
   const invalidate = useInvalidateWorkoutPrograms();
-  return useMutation({ mutationFn: (programId: string) => service.deleteWorkoutProgram(programId), onSuccess: invalidate });
+  return useMutation({ mutationFn: (programId: string) => service.deleteWorkoutProgram(programId), onSettled: invalidate });
 }
 export function useDuplicateWorkoutProgram() {
   const invalidate = useInvalidateWorkoutPrograms();
-  return useMutation({ mutationFn: (programId: string) => service.duplicateWorkoutProgram(programId), onSuccess: invalidate });
+  return useMutation({ mutationFn: (programId: string) => service.duplicateWorkoutProgram(programId), onSettled: invalidate });
 }
 export function useAddWorkoutDay() {
   const invalidate = useInvalidateWorkoutPrograms();
-  return useMutation({ mutationFn: ({ programId, input }: { programId: string; input: WorkoutDayInput }) => service.addWorkoutDay(programId, input), onSuccess: invalidate });
+  return useMutation({ mutationFn: ({ programId, input }: { programId: string; input: WorkoutDayInput }) => service.addWorkoutDay(programId, input), onSettled: invalidate });
 }
 export function useUpdateWorkoutDay() {
   const invalidate = useInvalidateWorkoutPrograms();
-  return useMutation({ mutationFn: ({ dayId, input }: { dayId: string; input: WorkoutDayUpdate }) => service.updateWorkoutDay(dayId, input), onSuccess: invalidate });
+  return useMutation({ mutationFn: ({ dayId, input, expectedUpdatedAt }: { dayId: string; input: WorkoutDayUpdate; expectedUpdatedAt: string }) => service.updateWorkoutDay(dayId, input, expectedUpdatedAt), onSettled: invalidate });
 }
 export function useDeleteWorkoutDay() {
   const invalidate = useInvalidateWorkoutPrograms();
-  return useMutation({ mutationFn: (dayId: string) => service.deleteWorkoutDay(dayId), onSuccess: invalidate });
+  return useMutation({ mutationFn: (dayId: string) => service.deleteWorkoutDay(dayId), onSettled: invalidate });
 }
 export function useReorderWorkoutDays() {
   const invalidate = useInvalidateWorkoutPrograms();
-  return useMutation({ mutationFn: ({ programId, orderedDayIds }: { programId: string; orderedDayIds: string[] }) => service.reorderWorkoutDays(programId, orderedDayIds), onSuccess: invalidate });
+  return useMutation({ mutationFn: ({ programId, orderedDayIds, expectedUpdatedAt }: { programId: string; orderedDayIds: string[]; expectedUpdatedAt: string }) => service.reorderWorkoutDays(programId, orderedDayIds, expectedUpdatedAt), onSettled: invalidate });
 }
 export function useAddWorkoutExercise() {
   const invalidate = useInvalidateWorkoutPrograms();
-  return useMutation({ mutationFn: ({ dayId, input }: { dayId: string; input: WorkoutExerciseInput }) => service.addWorkoutExercise(dayId, input), onSuccess: invalidate });
+  return useMutation({ mutationFn: ({ dayId, input }: { dayId: string; input: WorkoutExerciseInput }) => service.addWorkoutExercise(dayId, input), onSettled: invalidate });
 }
 export function useUpdateWorkoutExercise() {
   const invalidate = useInvalidateWorkoutPrograms();
-  return useMutation({ mutationFn: ({ itemId, input }: { itemId: string; input: WorkoutExerciseUpdate }) => service.updateWorkoutExercise(itemId, input), onSuccess: invalidate });
+  return useMutation({ mutationFn: ({ itemId, input, expectedUpdatedAt }: { itemId: string; input: WorkoutExerciseUpdate; expectedUpdatedAt: string }) => service.updateWorkoutExercise(itemId, input, expectedUpdatedAt), onSettled: invalidate });
 }
 export function useRemoveWorkoutExercise() {
   const invalidate = useInvalidateWorkoutPrograms();
-  return useMutation({ mutationFn: (itemId: string) => service.removeWorkoutExercise(itemId), onSuccess: invalidate });
+  return useMutation({ mutationFn: (itemId: string) => service.removeWorkoutExercise(itemId), onSettled: invalidate });
 }
 export function useReorderWorkoutExercises() {
   const invalidate = useInvalidateWorkoutPrograms();
-  return useMutation({ mutationFn: ({ dayId, orderedItemIds }: { dayId: string; orderedItemIds: string[] }) => service.reorderWorkoutExercises(dayId, orderedItemIds), onSuccess: invalidate });
+  return useMutation({ mutationFn: ({ dayId, orderedItemIds, expectedUpdatedAt }: { dayId: string; orderedItemIds: string[]; expectedUpdatedAt: string }) => service.reorderWorkoutExercises(dayId, orderedItemIds, expectedUpdatedAt), onSettled: invalidate });
 }

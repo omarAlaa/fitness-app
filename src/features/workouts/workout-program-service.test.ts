@@ -1,7 +1,7 @@
 /* eslint-disable import/first */
 jest.mock('@/lib/supabase/client', () => ({ supabase: { from: jest.fn(), rpc: jest.fn() } }));
 
-import { createWorkoutProgram, duplicateWorkoutProgram, fetchWorkoutProgramById } from '@/features/workouts/workout-program-service';
+import { createWorkoutProgram, deleteWorkoutDay, duplicateWorkoutProgram, fetchWorkoutProgramById, removeWorkoutExercise, updateWorkoutProgram } from '@/features/workouts/workout-program-service';
 import { supabase } from '@/lib/supabase/client';
 
 const mockFrom = jest.mocked(supabase!.from);
@@ -9,14 +9,16 @@ const mockRpc = jest.mocked(supabase!.rpc);
 const mockSingle = jest.fn();
 const mockMaybeSingle = jest.fn();
 const mockInsert = jest.fn();
+const mockUpdate = jest.fn();
 const mockSelect = jest.fn();
 const mockEq = jest.fn();
-const query = { insert: mockInsert, select: mockSelect, eq: mockEq, single: mockSingle, maybeSingle: mockMaybeSingle };
+const query = { insert: mockInsert, update: mockUpdate, select: mockSelect, eq: mockEq, single: mockSingle, maybeSingle: mockMaybeSingle };
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockFrom.mockReturnValue(query as never);
   mockInsert.mockReturnValue(query);
+  mockUpdate.mockReturnValue(query);
   mockSelect.mockReturnValue(query);
   mockEq.mockReturnValue(query);
 });
@@ -53,6 +55,25 @@ describe('workout program service', () => {
     expect(detail.workout_days[0]?.workout_day_exercises[0]?.exercise?.name).toBe('Push-up');
   });
 
+  it('uses an updated_at compare-and-swap when editing program information', async () => {
+    const row = { id: 'program-1', user_id: 'user-1', name: 'Updated', description: null, created_at: 'now', updated_at: 'later' };
+    mockMaybeSingle.mockResolvedValue({ data: row, error: null });
+    await expect(updateWorkoutProgram('program-1', { name: 'Updated' }, 'earlier')).resolves.toEqual(row);
+    expect(mockEq).toHaveBeenNthCalledWith(2, 'updated_at', 'earlier');
+  });
+
+  it('reports stale edits instead of silently overwriting newer data', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: null, error: null });
+    await expect(updateWorkoutProgram('program-1', { name: 'Stale' }, 'old-version')).rejects.toThrow('changed or is no longer available');
+  });
+
+  it('removes days and exercises through atomic database operations', async () => {
+    mockRpc.mockResolvedValue({ data: null, error: null } as never);
+    await deleteWorkoutDay('day-1');
+    await removeWorkoutExercise('item-1');
+    expect(mockRpc).toHaveBeenNthCalledWith(1, 'delete_workout_day', { p_day_id: 'day-1' });
+    expect(mockRpc).toHaveBeenNthCalledWith(2, 'remove_workout_day_exercise', { p_item_id: 'item-1' });
+  });
   it('duplicates through the atomic database RPC', async () => {
     mockRpc.mockResolvedValue({ data: 'copy-1', error: null } as never);
     await expect(duplicateWorkoutProgram('program-1')).resolves.toBe('copy-1');

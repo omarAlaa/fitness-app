@@ -32,6 +32,10 @@ describe('workout program validation', () => {
     expect(workoutExerciseInputSchema.safeParse({ ...validExercise, target_reps_min: 8, target_reps_max: 12 }).success).toBe(true);
   });
 
+  it('accepts an omitted rep target and a range without a single target', () => {
+    expect(workoutExerciseInputSchema.safeParse({ ...validExercise, target_reps: null, target_reps_min: null, target_reps_max: null }).success).toBe(true);
+    expect(workoutExerciseInputSchema.safeParse({ ...validExercise, target_reps: null, target_reps_min: 8, target_reps_max: 12 }).success).toBe(true);
+  });
   it('rejects prescription values outside supported database ranges', () => {
     expect(workoutExerciseInputSchema.safeParse({ ...validExercise, sets: 0 }).success).toBe(false);
     expect(workoutExerciseInputSchema.safeParse({ ...validExercise, rest_seconds: -1 }).success).toBe(false);

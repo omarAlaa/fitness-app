@@ -4,7 +4,6 @@ import "@/lib/supabase/crypto-polyfill";
 import * as SecureStore from "expo-secure-store";
 import { createClient } from "@supabase/supabase-js";
 import { Platform } from "react-native";
-import type { Database } from "@/lib/supabase/database.types";
 
 import type { AppDatabase } from '@/features/workouts/workout-database.types';
 
@@ -19,7 +18,7 @@ export const secureSessionStorage = {
 
 export const supabase =
   supabaseUrl && supabasePublishableKey
-    ? createClient<Database & AppDatabase>(supabaseUrl, supabasePublishableKey, {
+    ? createClient<AppDatabase>(supabaseUrl, supabasePublishableKey, {
         auth: {
           ...(Platform.OS !== "web" ? { storage: secureSessionStorage } : {}),
           autoRefreshToken: true,

@@ -35,11 +35,17 @@ function throwSafeError(error: PostgrestError): never {
   if (error.code === '42501') {
     throw new WorkoutProgramServiceError('Sign in to manage workout programs.', error.code);
   }
+  if (error.code === '23505') {
+    throw new WorkoutProgramServiceError('This exercise is already on the workout day.', error.code);
+  }
   if (error.code === '23503') {
     throw new WorkoutProgramServiceError('The selected exercise or workout day is no longer available.', error.code);
   }
   if (error.code === '23514' || error.code === '22023') {
     throw new WorkoutProgramServiceError('Some workout details are invalid. Review them and try again.', error.code);
+  }
+  if (error.code === '40001') {
+    throw new WorkoutProgramServiceError('This workout changed elsewhere. Reload it before saving again.', error.code);
   }
   if (error.code === 'P0002' || error.code === 'PGRST116') {
     throw new WorkoutProgramServiceError('The requested workout program or item could not be found.', error.code);
@@ -60,14 +66,18 @@ export async function createWorkoutProgram(input: WorkoutProgramInput): Promise<
   return data;
 }
 
-export async function fetchWorkoutPrograms(userId: string): Promise<WorkoutPlan[]> {
+export type WorkoutProgramSummary = WorkoutPlan & {
+  workout_days: { id: string; workout_day_exercises: { id: string }[] }[];
+};
+
+export async function fetchWorkoutPrograms(userId: string): Promise<WorkoutProgramSummary[]> {
   const { data, error } = await getClient()
     .from('workout_plans')
-    .select('*')
+    .select('*, workout_days(id, workout_day_exercises(id))')
     .eq('user_id', userId)
     .order('updated_at', { ascending: false });
   if (error) throwSafeError(error);
-  return data;
+  return data as unknown as WorkoutProgramSummary[];
 }
 
 export async function fetchWorkoutProgramById(programId: string): Promise<WorkoutProgramDetail> {
@@ -95,6 +105,7 @@ export async function fetchWorkoutProgramById(programId: string): Promise<Workou
 export async function updateWorkoutProgram(
   programId: string,
   input: WorkoutProgramDetailsUpdate,
+  expectedUpdatedAt: string,
 ): Promise<WorkoutPlan> {
   const update = {
     ...(input.name !== undefined ? { name: input.name.trim() } : {}),
@@ -104,16 +115,18 @@ export async function updateWorkoutProgram(
     .from('workout_plans')
     .update(update)
     .eq('id', programId)
+    .eq('updated_at', expectedUpdatedAt)
     .select('*')
     .maybeSingle();
   if (error) throwSafeError(error);
-  if (!data) throw new WorkoutProgramServiceError('Workout program not found.', 'P0002');
+  if (!data) throw new WorkoutProgramServiceError('This program changed or is no longer available. Reload it before saving again.', '40001');
   return data;
 }
 
 export async function deleteWorkoutProgram(programId: string): Promise<void> {
-  const { error } = await getClient().from('workout_plans').delete().eq('id', programId);
+  const { data, error } = await getClient().from('workout_plans').delete().eq('id', programId).select('id').maybeSingle();
   if (error) throwSafeError(error);
+  if (!data) throw new WorkoutProgramServiceError('Workout program not found.', 'P0002');
 }
 
 export async function duplicateWorkoutProgram(programId: string): Promise<string> {
@@ -133,27 +146,29 @@ export async function addWorkoutDay(programId: string, input: WorkoutDayInput): 
   return data;
 }
 
-export async function updateWorkoutDay(dayId: string, input: WorkoutDayUpdate): Promise<WorkoutDay> {
+export async function updateWorkoutDay(dayId: string, input: WorkoutDayUpdate, expectedUpdatedAt: string): Promise<WorkoutDay> {
   const { data, error } = await getClient()
     .from('workout_days')
     .update({ ...(input.name !== undefined ? { name: input.name.trim() } : {}) })
     .eq('id', dayId)
+    .eq('updated_at', expectedUpdatedAt)
     .select('*')
     .maybeSingle();
   if (error) throwSafeError(error);
-  if (!data) throw new WorkoutProgramServiceError('Workout day not found.', 'P0002');
+  if (!data) throw new WorkoutProgramServiceError('This workout day changed or is no longer available. Reload it before saving again.', '40001');
   return data;
 }
 
 export async function deleteWorkoutDay(dayId: string): Promise<void> {
-  const { error } = await getClient().from('workout_days').delete().eq('id', dayId);
+  const { error } = await getClient().rpc('delete_workout_day', { p_day_id: dayId });
   if (error) throwSafeError(error);
 }
 
-export async function reorderWorkoutDays(programId: string, orderedDayIds: string[]): Promise<void> {
+export async function reorderWorkoutDays(programId: string, orderedDayIds: string[], expectedUpdatedAt: string): Promise<void> {
   const { error } = await getClient().rpc('reorder_workout_days', {
     p_plan_id: programId,
     p_day_ids: orderedDayIds,
+    p_expected_updated_at: expectedUpdatedAt,
   });
   if (error) throwSafeError(error);
 }
@@ -180,27 +195,30 @@ export async function addWorkoutExercise(
 export async function updateWorkoutExercise(
   itemId: string,
   input: WorkoutExerciseUpdate,
+  expectedUpdatedAt: string,
 ): Promise<WorkoutDayExercise> {
   const { data, error } = await getClient()
     .from('workout_day_exercises')
     .update({ ...input, ...(input.notes !== undefined ? { notes: input.notes?.trim() || null } : {}) })
     .eq('id', itemId)
+    .eq('updated_at', expectedUpdatedAt)
     .select('*')
     .maybeSingle();
   if (error) throwSafeError(error);
-  if (!data) throw new WorkoutProgramServiceError('Workout exercise not found.', 'P0002');
+  if (!data) throw new WorkoutProgramServiceError('This exercise prescription changed or is no longer available. Reload it before saving again.', '40001');
   return data;
 }
 
 export async function removeWorkoutExercise(itemId: string): Promise<void> {
-  const { error } = await getClient().from('workout_day_exercises').delete().eq('id', itemId);
+  const { error } = await getClient().rpc('remove_workout_day_exercise', { p_item_id: itemId });
   if (error) throwSafeError(error);
 }
 
-export async function reorderWorkoutExercises(dayId: string, orderedItemIds: string[]): Promise<void> {
+export async function reorderWorkoutExercises(dayId: string, orderedItemIds: string[], expectedUpdatedAt: string): Promise<void> {
   const { error } = await getClient().rpc('reorder_workout_day_exercises', {
     p_day_id: dayId,
     p_item_ids: orderedItemIds,
+    p_expected_updated_at: expectedUpdatedAt,
   });
   if (error) throwSafeError(error);
 }

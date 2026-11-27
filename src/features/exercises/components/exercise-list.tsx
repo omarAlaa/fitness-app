@@ -11,6 +11,8 @@ type ExerciseListProps = {
   empty: ReactElement;
   footer?: ReactElement;
   onOpen: (id: string) => void;
+  onSelect?: (id: string) => void;
+  selectedIds?: ReadonlySet<string>;
   onEndReached: () => void;
   refreshing: boolean;
   onRefresh: () => void;
@@ -22,6 +24,8 @@ export function ExerciseList({
   empty,
   footer,
   onOpen,
+  onSelect,
+  selectedIds,
   onEndReached,
   refreshing,
   onRefresh,
@@ -29,9 +33,9 @@ export function ExerciseList({
   const { colors } = useAppTheme();
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<ExerciseListItem>) => (
-      <ExerciseCard item={item} onOpen={onOpen} />
+      <ExerciseCard item={item} onOpen={onOpen} onSelect={onSelect} unavailable={selectedIds?.has(item.exercise.id)} />
     ),
-    [onOpen],
+    [onOpen, onSelect, selectedIds],
   );
 
   return (
@@ -59,3 +63,4 @@ export function ExerciseList({
     />
   );
 }
+
