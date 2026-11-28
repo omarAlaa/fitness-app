@@ -12,7 +12,7 @@ function getDatabase(): Promise<SQLite.SQLiteDatabase> {
         updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
     `);
-    await database.runAsync('DELETE FROM workout_form_drafts WHERE updated_at < datetime("now", "-30 days")');
+    await database.runAsync("DELETE FROM workout_form_drafts WHERE updated_at < datetime('now', '-30 days')");
     return database;
   });
   return databasePromise;

@@ -1,6 +1,6 @@
 ﻿begin;
 create extension if not exists pgtap with schema extensions;
-select plan(45);
+select plan(49);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 values
@@ -17,10 +17,14 @@ select is((select count(*)::integer from public.workout_plans where name = 'Test
   'User A can retrieve their new program');
 select lives_ok($$ select public.add_workout_day((select id from public.workout_plans where name = 'Test Program'), 'Push') $$,
   'User A can append a workout day');
+select ok((select updated_at > created_at from public.workout_plans where name = 'Test Program'),
+  'Workout day changes advance the parent program timestamp');
 select lives_ok($$ select public.add_workout_day_exercise(
   (select id from public.workout_days where name = 'Push'),
   (select id from public.exercises where slug = 'push-up'), 3, 10, 8, 12, 0, 60, 'Controlled reps') $$,
   'User A can add an active catalog exercise with a prescription');
+select ok((select updated_at > created_at from public.workout_days where name = 'Push'),
+  'Exercise changes advance the parent workout day timestamp');
 select is((select count(*)::integer from public.workout_day_exercises item
   join public.workout_days day on day.id = item.workout_day_id where day.name = 'Push' and item.sets = 3 and item.target_reps_min = 8),
   1, 'Exercise prescription is stored on the day exercise relationship');
@@ -56,6 +60,11 @@ select lives_ok($$ select public.reorder_workout_days(
   (select id from public.workout_plans where name = 'Updated Program'),
   array[(select id from public.workout_days where name = 'Pull'), (select id from public.workout_days where name = 'Push')], (select updated_at from public.workout_plans where name = 'Updated Program')) $$,
   'User A can reorder all days');
+select throws_ok($$ select public.reorder_workout_days(
+  (select id from public.workout_plans where name = 'Updated Program'),
+  array[(select id from public.workout_days where name = 'Pull'), (select id from public.workout_days where name = 'Push')],
+  (select updated_at - interval '1 microsecond' from public.workout_plans where name = 'Updated Program')) $$,
+  '40001', null, 'Day reorder rejects a stale program version');
 select is((select name from public.workout_days where workout_plan_id =
   (select id from public.workout_plans where name = 'Updated Program') and position = 0), 'Pull',
   'Reordered day positions match the supplied order');
@@ -125,6 +134,12 @@ select lives_ok($$ select public.reorder_workout_day_exercises(
   array[(select id from public.workout_day_exercises item join public.workout_days day on day.id = item.workout_day_id where day.name = 'Push' and item.exercise_id = (select id from public.exercises where slug = 'dumbbell-curl')),
          (select id from public.workout_day_exercises item join public.workout_days day on day.id = item.workout_day_id where day.name = 'Push' and item.exercise_id = (select id from public.exercises where slug = 'push-up'))], (select updated_at from public.workout_days where name = 'Push')) $$,
   'Exercise reorder persists the requested ordering');
+select throws_ok($$ select public.reorder_workout_day_exercises(
+  (select id from public.workout_days where name = 'Push'),
+  array[(select id from public.workout_day_exercises item join public.workout_days day on day.id = item.workout_day_id where day.name = 'Push' and item.exercise_id = (select id from public.exercises where slug = 'dumbbell-curl')),
+         (select id from public.workout_day_exercises item join public.workout_days day on day.id = item.workout_day_id where day.name = 'Push' and item.exercise_id = (select id from public.exercises where slug = 'push-up'))],
+  (select updated_at - interval '1 microsecond' from public.workout_days where name = 'Push')) $$,
+  '40001', null, 'Exercise reorder rejects a stale day version');
 select lives_ok($$ select public.remove_workout_day_exercise((select id from public.workout_day_exercises item
   join public.workout_days day on day.id = item.workout_day_id where day.name = 'Push'
   and item.exercise_id = (select id from public.exercises where slug = 'dumbbell-curl'))) $$,
