@@ -1,4 +1,4 @@
-import type { AppDatabase } from '@/features/workouts/workout-database.types';
+import type { AppDatabase } from '@/lib/supabase/database.types';
 
 export type WorkoutPlan = AppDatabase['public']['Tables']['workout_plans']['Row'];
 export type WorkoutDay = AppDatabase['public']['Tables']['workout_days']['Row'];

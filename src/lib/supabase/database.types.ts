@@ -585,3 +585,235 @@ export const Constants = {
     Enums: {},
   },
 } as const
+
+type WorkoutTables = {
+  workout_plans: {
+    Row: { id: string; user_id: string; name: string; description: string | null; created_at: string; updated_at: string };
+    Insert: { id?: string; user_id?: string; name: string; description?: string | null; created_at?: string; updated_at?: string };
+    Update: { id?: string; user_id?: string; name?: string; description?: string | null; created_at?: string; updated_at?: string };
+    Relationships: [];
+  };
+  workout_days: {
+    Row: { id: string; workout_plan_id: string; name: string; position: number; created_at: string; updated_at: string };
+    Insert: { id?: string; workout_plan_id: string; name: string; position: number; created_at?: string; updated_at?: string };
+    Update: { id?: string; workout_plan_id?: string; name?: string; position?: number; created_at?: string; updated_at?: string };
+    Relationships: [{ foreignKeyName: 'workout_days_workout_plan_id_fkey'; columns: ['workout_plan_id']; isOneToOne: false; referencedRelation: 'workout_plans'; referencedColumns: ['id'] }];
+  };
+  workout_day_exercises: {
+    Row: { id: string; workout_day_id: string; exercise_id: string; position: number; sets: number; target_reps: number | null; target_reps_min: number | null; target_reps_max: number | null; target_weight_kg: number | null; rest_seconds: number | null; notes: string | null; created_at: string; updated_at: string };
+    Insert: { id?: string; workout_day_id: string; exercise_id: string; position: number; sets: number; target_reps: number | null; target_reps_min?: number | null; target_reps_max?: number | null; target_weight_kg?: number | null; rest_seconds?: number | null; notes?: string | null; created_at?: string; updated_at?: string };
+    Update: { id?: string; workout_day_id?: string; exercise_id?: string; position?: number; sets?: number; target_reps?: number | null; target_reps_min?: number | null; target_reps_max?: number | null; target_weight_kg?: number | null; rest_seconds?: number | null; notes?: string | null; created_at?: string; updated_at?: string };
+    Relationships: [
+      { foreignKeyName: 'workout_day_exercises_workout_day_id_fkey'; columns: ['workout_day_id']; isOneToOne: false; referencedRelation: 'workout_days'; referencedColumns: ['id'] },
+      { foreignKeyName: 'workout_day_exercises_exercise_id_fkey'; columns: ['exercise_id']; isOneToOne: false; referencedRelation: 'exercises'; referencedColumns: ['id'] },
+    ];
+  };
+  workout_sessions: {
+    Row: {
+      id: string;
+      user_id: string;
+      source_workout_plan_id: string | null;
+      source_workout_day_id: string | null;
+      workout_plan_name_snapshot: string;
+      workout_day_name_snapshot: string;
+      status: string;
+      started_at: string;
+      completed_at: string | null;
+      cancelled_at: string | null;
+      paused_at: string | null;
+      paused_duration_seconds: number;
+      duration_seconds: number | null;
+      rest_started_at: string | null;
+      rest_duration_seconds: number | null;
+      notes: string | null;
+      created_at: string;
+      updated_at: string;
+    };
+    Insert: {
+      id?: string;
+      user_id?: string;
+      source_workout_plan_id?: string | null;
+      source_workout_day_id?: string | null;
+      workout_plan_name_snapshot: string;
+      workout_day_name_snapshot: string;
+      status?: string;
+      started_at?: string;
+      completed_at?: string | null;
+      cancelled_at?: string | null;
+      paused_at?: string | null;
+      paused_duration_seconds?: number;
+      duration_seconds?: number | null;
+      rest_started_at?: string | null;
+      rest_duration_seconds?: number | null;
+      notes?: string | null;
+      created_at?: string;
+      updated_at?: string;
+    };
+    Update: {
+      id?: string;
+      user_id?: string;
+      source_workout_plan_id?: string | null;
+      source_workout_day_id?: string | null;
+      workout_plan_name_snapshot?: string;
+      workout_day_name_snapshot?: string;
+      status?: string;
+      started_at?: string;
+      completed_at?: string | null;
+      cancelled_at?: string | null;
+      paused_at?: string | null;
+      paused_duration_seconds?: number;
+      duration_seconds?: number | null;
+      rest_started_at?: string | null;
+      rest_duration_seconds?: number | null;
+      notes?: string | null;
+      created_at?: string;
+      updated_at?: string;
+    };
+    Relationships: [
+      { foreignKeyName: 'workout_sessions_source_workout_plan_id_fkey'; columns: ['source_workout_plan_id']; isOneToOne: false; referencedRelation: 'workout_plans'; referencedColumns: ['id'] },
+      { foreignKeyName: 'workout_sessions_source_workout_day_id_fkey'; columns: ['source_workout_day_id']; isOneToOne: false; referencedRelation: 'workout_days'; referencedColumns: ['id'] },
+    ];
+  };
+  session_exercises: {
+    Row: {
+      id: string;
+      session_id: string;
+      source_workout_day_exercise_id: string | null;
+      exercise_id: string | null;
+      position: number;
+      status: string;
+      exercise_name_snapshot: string;
+      exercise_details_snapshot: Json;
+      source_exercise_name_snapshot: string;
+      source_exercise_snapshot: Json;
+      prescribed_sets: number;
+      target_reps: number | null;
+      target_reps_min: number | null;
+      target_reps_max: number | null;
+      target_weight_kg: number | null;
+      rest_seconds: number | null;
+      prescription_notes: string | null;
+      created_at: string;
+      updated_at: string;
+    };
+    Insert: {
+      id?: string;
+      session_id: string;
+      source_workout_day_exercise_id?: string | null;
+      exercise_id?: string | null;
+      position: number;
+      status?: string;
+      exercise_name_snapshot: string;
+      exercise_details_snapshot: Json;
+      source_exercise_name_snapshot: string;
+      source_exercise_snapshot: Json;
+      prescribed_sets: number;
+      target_reps?: number | null;
+      target_reps_min?: number | null;
+      target_reps_max?: number | null;
+      target_weight_kg?: number | null;
+      rest_seconds?: number | null;
+      prescription_notes?: string | null;
+      created_at?: string;
+      updated_at?: string;
+    };
+    Update: {
+      id?: string;
+      session_id?: string;
+      source_workout_day_exercise_id?: string | null;
+      exercise_id?: string | null;
+      position?: number;
+      status?: string;
+      exercise_name_snapshot?: string;
+      exercise_details_snapshot?: Json;
+      source_exercise_name_snapshot?: string;
+      source_exercise_snapshot?: Json;
+      prescribed_sets?: number;
+      target_reps?: number | null;
+      target_reps_min?: number | null;
+      target_reps_max?: number | null;
+      target_weight_kg?: number | null;
+      rest_seconds?: number | null;
+      prescription_notes?: string | null;
+      created_at?: string;
+      updated_at?: string;
+    };
+    Relationships: [
+      { foreignKeyName: 'session_exercises_session_id_fkey'; columns: ['session_id']; isOneToOne: false; referencedRelation: 'workout_sessions'; referencedColumns: ['id'] },
+      { foreignKeyName: 'session_exercises_source_workout_day_exercise_id_fkey'; columns: ['source_workout_day_exercise_id']; isOneToOne: false; referencedRelation: 'workout_day_exercises'; referencedColumns: ['id'] },
+      { foreignKeyName: 'session_exercises_exercise_id_fkey'; columns: ['exercise_id']; isOneToOne: false; referencedRelation: 'exercises'; referencedColumns: ['id'] },
+    ];
+  };
+  set_logs: {
+    Row: {
+      id: string;
+      session_exercise_id: string;
+      set_number: number;
+      actual_reps: number | null;
+      actual_weight_kg: number | null;
+      is_completed: boolean;
+      completed_at: string | null;
+      rpe: number | null;
+      notes: string | null;
+      created_at: string;
+      updated_at: string;
+    };
+    Insert: {
+      id?: string;
+      session_exercise_id: string;
+      set_number: number;
+      actual_reps?: number | null;
+      actual_weight_kg?: number | null;
+      is_completed?: boolean;
+      completed_at?: string | null;
+      rpe?: number | null;
+      notes?: string | null;
+      created_at?: string;
+      updated_at?: string;
+    };
+    Update: {
+      id?: string;
+      session_exercise_id?: string;
+      set_number?: number;
+      actual_reps?: number | null;
+      actual_weight_kg?: number | null;
+      is_completed?: boolean;
+      completed_at?: string | null;
+      rpe?: number | null;
+      notes?: string | null;
+      created_at?: string;
+      updated_at?: string;
+    };
+    Relationships: [
+      { foreignKeyName: 'set_logs_session_exercise_id_fkey'; columns: ['session_exercise_id']; isOneToOne: false; referencedRelation: 'session_exercises'; referencedColumns: ['id'] },
+    ];
+  };
+};
+
+type WorkoutFunctions = {
+  add_workout_day: { Args: { p_plan_id: string; p_name: string }; Returns: string };
+  add_workout_day_exercise: { Args: { p_day_id: string; p_exercise_id: string; p_sets: number; p_target_reps: number | null; p_target_reps_min?: number | null; p_target_reps_max?: number | null; p_target_weight_kg?: number | null; p_rest_seconds?: number | null; p_notes?: string | null }; Returns: string };
+  cancel_workout_session: { Args: { p_session_id: string }; Returns: string };
+  delete_workout_day: { Args: { p_day_id: string }; Returns: undefined };
+  duplicate_workout_plan: { Args: { p_source_plan_id: string }; Returns: string };
+  finish_workout_session: { Args: { p_session_id: string }; Returns: string };
+  log_workout_set: { Args: { p_session_exercise_id: string; p_set_number: number; p_actual_reps: number | null; p_actual_weight_kg: number | null; p_rpe: number | null; p_notes: string | null; p_is_completed: boolean }; Returns: string };
+  pause_workout_session: { Args: { p_session_id: string }; Returns: string };
+  remove_workout_day_exercise: { Args: { p_item_id: string }; Returns: undefined };
+  reorder_session_exercises: { Args: { p_session_id: string; p_session_exercise_ids: string[] }; Returns: undefined };
+  reorder_workout_days: { Args: { p_plan_id: string; p_day_ids: string[]; p_expected_updated_at: string }; Returns: undefined };
+  reorder_workout_day_exercises: { Args: { p_day_id: string; p_item_ids: string[]; p_expected_updated_at: string }; Returns: undefined };
+  replace_session_exercise: { Args: { p_session_exercise_id: string; p_replacement_exercise_id: string }; Returns: string };
+  resume_workout_session: { Args: { p_session_id: string }; Returns: string };
+  skip_session_exercise: { Args: { p_session_exercise_id: string }; Returns: string };
+  start_rest_timer: { Args: { p_session_id: string; p_duration_seconds: number }; Returns: string };
+  start_workout_session: { Args: { p_workout_plan_id: string; p_workout_day_id: string; p_notes?: string | null }; Returns: string };
+  stop_rest_timer: { Args: { p_session_id: string }; Returns: string };
+};
+
+export type AppDatabase = Omit<Database, 'public'> & {
+  public: Omit<Database['public'], 'Tables' | 'Functions'> & {
+    Tables: Database['public']['Tables'] & WorkoutTables;
+    Functions: Database['public']['Functions'] & WorkoutFunctions;
+  };
+};
