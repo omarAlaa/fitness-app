@@ -8,7 +8,10 @@ alter table public.workout_day_exercises
       and target_reps_min between 1 and 1000
       and target_reps_max between 1 and 1000
       and target_reps_min <= target_reps_max
-      and target_reps between target_reps_min and target_reps_max
+      and (
+        target_reps is null
+        or target_reps between target_reps_min and target_reps_max
+      )
     )
   );
 

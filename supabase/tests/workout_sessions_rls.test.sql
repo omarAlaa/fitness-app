@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(73);
+select plan(75);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 values
@@ -48,6 +48,23 @@ select throws_ok($$insert into public.workout_day_exercises (
   (select id from public.exercises where slug = 'push-up'),
   2, 1, 10, null, 12
 )$$, '23514', null, 'Program prescriptions reject a rep range with one missing bound');
+select throws_ok($$insert into public.workout_day_exercises (
+  workout_day_id, exercise_id, position, sets, target_reps, target_reps_min, target_reps_max
+) values (
+  '50000000-0000-4000-8000-000000000021',
+  (select id from public.exercises where slug = 'push-up'),
+  1, 1, null, null, 12
+)$$, '23514', null, 'Program prescriptions reject one missing rep bound when target reps are optional');
+select lives_ok($$insert into public.workout_day_exercises (
+  workout_day_id, exercise_id, position, sets, target_reps, target_reps_min, target_reps_max
+) values (
+  '50000000-0000-4000-8000-000000000021',
+  (select id from public.exercises where slug = 'push-up'),
+  1, 1, null, 8, 12
+)$$, 'A complete rep range is valid when the target reps value is optional');
+delete from public.workout_day_exercises
+where workout_day_id = '50000000-0000-4000-8000-000000000021'
+  and position = 1;
 select lives_ok(
   $$select public.start_workout_session('50000000-0000-4000-8000-000000000010', '50000000-0000-4000-8000-000000000020')$$,
   'User A can atomically start a workout from an owned program day'
