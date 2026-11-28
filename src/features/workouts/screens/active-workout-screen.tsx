@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -14,11 +14,13 @@ import {
 import { useLocalSearchParams, usePreventRemove, useRouter, type Href } from 'expo-router';
 import { useNetworkState } from 'expo-network';
 
+import { useAuth } from '@/features/auth/auth-provider';
 import { ExerciseList } from '@/features/exercises/components/exercise-list';
 import { ExerciseMedia } from '@/features/exercises/components/exercise-media';
 import { ExerciseSearchBar } from '@/features/exercises/components/exercise-search-bar';
 import { useInfiniteExercises, useExercise } from '@/features/exercises/exercise-queries';
 import { useWorkoutDraft } from '@/features/workouts/use-workout-draft';
+import { clearWorkoutDraftsForSession } from '@/features/workouts/workout-draft-lifecycle';
 import {
   useCancelWorkoutSession,
   useFinishWorkoutSessionWithNotes,
@@ -55,6 +57,42 @@ const styles = StyleSheet.create({
   modalCard: { maxHeight: '90%', padding: 20, borderRadius: 18, gap: 12 },
 });
 
+const WorkoutClockContext = createContext<number | null>(null);
+
+function WorkoutClockProvider({ children }: PropsWithChildren) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setNow(Date.now());
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, []);
+
+  return <WorkoutClockContext.Provider value={now}>{children}</WorkoutClockContext.Provider>;
+}
+
+function useWorkoutClock(): number {
+  const now = useContext(WorkoutClockContext);
+  if (now === null) throw new Error('Workout clock is not available.');
+  return now;
+}
+
+function ElapsedWorkoutClock({ session }: { session: WorkoutSessionDetail }) {
+  const now = useWorkoutClock();
+  const elapsed = getWorkoutElapsedSeconds(session, now);
+  return (
+    <View accessibilityLabel={`Elapsed workout time ${formatDuration(elapsed)}`} style={{ alignItems: 'flex-end' }}>
+      <AppText variant="caption">Elapsed</AppText>
+      <AppText style={{ fontVariant: ['tabular-nums'], fontWeight: '700' }}>{formatDuration(elapsed)}</AppText>
+    </View>
+  );
+}
+
 type WorkoutSetDraft = {
   reps: string;
   weight: string;
@@ -63,7 +101,18 @@ type WorkoutSetDraft = {
   dirty: boolean;
 };
 
+function getInitialRestDuration(session?: WorkoutSessionDetail): string {
+  if (!session) return '60';
+  return String(
+    session.rest_duration_seconds
+      ?? session.rest_paused_remaining_seconds
+      ?? session.session_exercises.find((exercise) => exercise.rest_seconds !== null)?.rest_seconds
+      ?? 60,
+  );
+}
+
 export function ActiveWorkoutScreen() {
+  const { user } = useAuth();
   const networkState = useNetworkState();
   const isOffline = networkState.isConnected === false || networkState.isInternetReachable === false;
   const isConnectionUnknown = networkState.isConnected == null && networkState.isInternetReachable == null;
@@ -72,34 +121,25 @@ export function ActiveWorkoutScreen() {
   const query = useWorkoutSession(sessionId);
   const router = useRouter();
   const { colors } = useAppTheme();
+  const finishNotesDraft = useWorkoutDraft(
+    `${user?.id ?? 'pending'}:workout-session:${sessionId ?? 'missing'}:finish-notes`,
+    query.data?.notes ?? '',
+    Boolean(query.data),
+  );
   const pauseWorkoutMutation = usePauseWorkoutSession();
   const resumeWorkoutMutation = useResumeWorkoutSession();
   const finishMutation = useFinishWorkoutSessionWithNotes();
   const cancelMutation = useCancelWorkoutSession();
   const allowLeaveRef = useRef(false);
   const replaceHandlerRef = useRef<((exerciseId: string) => Promise<void>) | null>(null);
-  const initializedTimerSessionRef = useRef<string | null>(null);
-  const [now, setNow] = useState(0);
   const [actionError, setActionError] = useState('');
-  const [restDurationInput, setRestDurationInput] = useState('60');
   const [finishModalOpen, setFinishModalOpen] = useState(false);
-  const [finishNotes, setFinishNotes] = useState('');
   const [finishError, setFinishError] = useState('');
   const [replaceExercise, setReplaceExercise] = useState<SessionExerciseDetail | null>(null);
 
   const session = query.data;
   const isActive = session?.status === 'in_progress';
   const paused = Boolean(session?.paused_at);
-
-  useEffect(() => {
-    if (!session || initializedTimerSessionRef.current === session.id) return;
-    initializedTimerSessionRef.current = session.id;
-    const storedDuration = session.rest_duration_seconds
-      ?? session.rest_paused_remaining_seconds
-      ?? session.session_exercises.find((exercise) => exercise.rest_seconds !== null)?.rest_seconds
-      ?? 60;
-    setRestDurationInput(String(storedDuration));
-  }, [session]);
 
   usePreventRemove(Boolean(isActive), ({ repeat }) => {
     if (allowLeaveRef.current) {
@@ -121,21 +161,6 @@ export function ActiveWorkoutScreen() {
       ],
     );
   });
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    const initialClock = setTimeout(() => setNow(Date.now()), 0);
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        setNow(Date.now());
-      }
-    });
-    return () => {
-      clearInterval(timer);
-      clearTimeout(initialClock);
-      subscription.remove();
-    };
-  }, []);
 
   useEffect(() => {
     if (session?.status === 'completed') {
@@ -166,9 +191,6 @@ export function ActiveWorkoutScreen() {
     return <AppScreen><State title="Opening workout…" message="Loading the saved session." loading /></AppScreen>;
   }
 
-  const elapsed = getWorkoutElapsedSeconds(session, now);
-  const restRemaining = getRestRemainingSeconds(session, now);
-
   const pauseWorkout = async () => {
     setActionError('');
     try {
@@ -188,10 +210,22 @@ export function ActiveWorkoutScreen() {
   const finishWorkout = async () => {
     setFinishError('');
     try {
-      await finishMutation.mutateAsync({ sessionId: session.id, notes: finishNotes });
+      if (!finishNotesDraft.ready) throw new Error('Workout notes are still being restored. Try again shortly.');
+      await finishNotesDraft.flush();
+      await finishMutation.mutateAsync({ sessionId: session.id, notes: finishNotesDraft.getValue() });
+      let cleanupFailed = false;
+      try {
+        await clearWorkoutDraftsForSession(session.user_id, session.id);
+      } catch (error) {
+        cleanupFailed = true;
+        console.error('Workout finished, but local workout drafts could not be cleared.', error);
+      }
       setFinishModalOpen(false);
       allowLeaveRef.current = true;
       router.replace(`/(app)/workouts/summary/${session.id}` as Href);
+      if (cleanupFailed) {
+        Alert.alert('Workout saved', 'Some local drafts could not be removed from this device.');
+      }
     } catch (error) {
       setFinishError(errorMessage(error, 'Could not finish the workout. Your saved progress and notes are still here.'));
     }
@@ -207,6 +241,11 @@ export function ActiveWorkoutScreen() {
           style: 'destructive',
           onPress: () => {
             void cancelMutation.mutateAsync(session.id).then(() => {
+              return clearWorkoutDraftsForSession(session.user_id, session.id).catch((error: unknown) => {
+                console.error('Workout cancelled, but local workout drafts could not be cleared.', error);
+                Alert.alert('Workout cancelled', 'Some local drafts could not be removed from this device.');
+              });
+            }).then(() => {
               allowLeaveRef.current = true;
               router.replace('/(app)/workouts' as Href);
             }).catch((error: unknown) => {
@@ -219,6 +258,7 @@ export function ActiveWorkoutScreen() {
   };
 
   return (
+    <WorkoutClockProvider>
     <AppScreen style={styles.screen}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
@@ -231,10 +271,7 @@ export function ActiveWorkoutScreen() {
               <AppText variant="title">{session.workout_day_name_snapshot}</AppText>
               <AppText variant="caption">{session.workout_plan_name_snapshot}</AppText>
             </View>
-            <View accessibilityLabel={`Elapsed workout time ${formatDuration(elapsed)}`} style={{ alignItems: 'flex-end' }}>
-              <AppText variant="caption">Elapsed</AppText>
-              <AppText style={{ fontVariant: ['tabular-nums'], fontWeight: '700' }}>{formatDuration(elapsed)}</AppText>
-            </View>
+            <ElapsedWorkoutClock session={session} />
           </View>
 
           <AppText accessibilityLiveRegion="polite" variant="caption">
@@ -253,7 +290,11 @@ export function ActiveWorkoutScreen() {
               ) : (
                 <AppButton label={pauseWorkoutMutation.isPending ? 'Pausing…' : 'Pause workout'} disabled={pauseWorkoutMutation.isPending} onPress={() => void pauseWorkout()} />
               )}
-              <AppButton label="Finish workout" disabled={finishMutation.isPending || cancelMutation.isPending} onPress={() => { setFinishNotes(session.notes ?? ''); setFinishError(''); setFinishModalOpen(true); }} />
+              <AppButton
+                label="Finish workout"
+                disabled={finishMutation.isPending || cancelMutation.isPending || !finishNotesDraft.ready}
+                onPress={() => { setFinishError(''); setFinishModalOpen(true); }}
+              />
               <AppButton label="Cancel workout" disabled={cancelMutation.isPending || finishMutation.isPending} onPress={cancelWorkout} />
             </View>
           </View>
@@ -261,10 +302,7 @@ export function ActiveWorkoutScreen() {
           {session.session_exercises.length ? (
             <ActiveExercise
               session={session}
-              restRemaining={restRemaining}
               isOffline={isOffline}
-              restDurationInput={restDurationInput}
-              onRestDurationChange={setRestDurationInput}
               onError={setActionError}
               onReplace={(exercise, replace) => {
                 replaceHandlerRef.current = replace;
@@ -281,10 +319,10 @@ export function ActiveWorkoutScreen() {
 
       <FinishWorkoutModal
         visible={finishModalOpen}
-        notes={finishNotes}
-        error={finishError}
-        busy={finishMutation.isPending}
-        onNotesChange={setFinishNotes}
+        notes={finishNotesDraft.value}
+        error={finishError || finishNotesDraft.storageError}
+        busy={finishMutation.isPending || !finishNotesDraft.ready}
+        onNotesChange={finishNotesDraft.setValue}
         onCancel={() => setFinishModalOpen(false)}
         onFinish={() => void finishWorkout()}
       />
@@ -308,27 +346,21 @@ export function ActiveWorkoutScreen() {
         />
       ) : null}
     </AppScreen>
+    </WorkoutClockProvider>
   );
 }
 
 function ActiveExercise({
   session,
-  restRemaining,
   isOffline,
-  restDurationInput,
-  onRestDurationChange,
   onError,
   onReplace,
 }: {
   session: WorkoutSessionDetail;
-  restRemaining: number | null;
   isOffline: boolean;
-  restDurationInput: string;
-  onRestDurationChange: (value: string) => void;
   onError: (message: string) => void;
   onReplace: (exercise: SessionExerciseDetail, replace: (exerciseId: string) => Promise<void>) => void;
 }) {
-  const { colors } = useAppTheme();
   const firstExerciseId = session.session_exercises.find((exercise) => exercise.status !== 'skipped')?.id
     ?? session.session_exercises[0]?.id
     ?? '';
@@ -356,9 +388,6 @@ function ActiveExercise({
   const skipExercise = useSkipSessionExercise();
   const replaceExercise = useReplaceSessionExercise();
   const startTimer = useStartRestTimer();
-  const stopTimer = useStopRestTimer();
-  const pauseTimer = usePauseRestTimer();
-  const resumeTimer = useResumeRestTimer();
 
   const updateSet = async (input: LogWorkoutSetInput) => {
     try {
@@ -375,27 +404,6 @@ function ActiveExercise({
       }
     } catch (error) {
       throw new Error(errorMessage(error, 'Could not save this set. Your entered values are still here.'));
-    }
-  };
-
-  const runTimerAction = async (action: 'start' | 'pause' | 'resume' | 'stop') => {
-    setTimerError('');
-    try {
-      if (action === 'start') {
-        const durationSeconds = Number(restDurationInput);
-        if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 3600) {
-          throw new Error('Enter a rest duration from 1 to 3600 seconds.');
-        }
-        await startTimer.mutateAsync({ sessionId: session.id, durationSeconds });
-      } else if (action === 'pause') {
-        await pauseTimer.mutateAsync(session.id);
-      } else if (action === 'resume') {
-        await resumeTimer.mutateAsync(session.id);
-      } else {
-        await stopTimer.mutateAsync(session.id);
-      }
-    } catch (error) {
-      setTimerError(errorMessage(error, 'Could not update the rest timer. Try again.'));
     }
   };
 
@@ -428,11 +436,6 @@ function ActiveExercise({
   if (!currentExercise) {
     return <State title="All exercises skipped" message="You can finish the workout or return to its saved exercises." />;
   }
-
-  const timerBusy = startTimer.isPending || stopTimer.isPending || pauseTimer.isPending || resumeTimer.isPending;
-  const isTimerPaused = session.rest_paused_remaining_seconds !== null;
-  const hasRunningTimer = session.rest_started_at !== null;
-  const timerExpired = restRemaining === 0;
 
   return (
     <View style={styles.section}>
@@ -471,38 +474,12 @@ function ActiveExercise({
         ) : null}
       </View>
 
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <AppText style={{ fontWeight: '700' }}>Rest timer</AppText>
-        <AppText accessibilityLiveRegion="polite" style={styles.timer}>
-          {restRemaining === null ? '--:--' : formatDuration(restRemaining)}
-        </AppText>
-        {timerExpired ? <AppText accessibilityLiveRegion="polite" variant="caption">Rest complete</AppText> : null}
-        {workoutPaused ? (
-          <AppText variant="caption">The timer is paused with the workout and will resume with it.</AppText>
-        ) : (
-          <>
-            <View style={styles.row}>
-              <Field
-                label="Rest duration (seconds)"
-                value={restDurationInput}
-                onChangeText={onRestDurationChange}
-                keyboardType="number-pad"
-              />
-              {hasRunningTimer && !timerExpired ? (
-                <AppButton label="Pause timer" disabled={timerBusy} onPress={() => void runTimerAction('pause')} />
-              ) : isTimerPaused ? (
-                <AppButton label="Resume timer" disabled={timerBusy} onPress={() => void runTimerAction('resume')} />
-              ) : (
-                <AppButton label={timerExpired ? 'Restart timer' : 'Start timer'} disabled={timerBusy} onPress={() => void runTimerAction('start')} />
-              )}
-            </View>
-            {restRemaining !== null ? (
-              <AppButton label="Skip rest" disabled={timerBusy} onPress={() => void runTimerAction('stop')} />
-            ) : null}
-          </>
-        )}
-        {timerError ? <AppText accessibilityRole="alert" style={styles.error}>{timerError}</AppText> : null}
-      </View>
+      <RestTimer
+        session={session}
+        workoutPaused={workoutPaused}
+        timerError={timerError}
+        onError={setTimerError}
+      />
 
       <View style={styles.section}>
         <AppText style={{ fontSize: 20, fontWeight: '700' }}>Sets</AppText>
@@ -524,6 +501,96 @@ function ActiveExercise({
         <AppButton label="Skip exercise" disabled={workoutPaused || skipExercise.isPending} onPress={() => void skipCurrentExercise()} />
         <AppButton label="Replace exercise" disabled={workoutPaused || replaceExercise.isPending} onPress={() => onReplace(currentExercise, replaceCurrentExercise)} />
       </View>
+    </View>
+  );
+}
+
+function RestTimer({
+  session,
+  workoutPaused,
+  timerError,
+  onError,
+}: {
+  session: WorkoutSessionDetail;
+  workoutPaused: boolean;
+  timerError: string;
+  onError: (message: string) => void;
+}) {
+  const { colors } = useAppTheme();
+  const now = useWorkoutClock();
+  const restRemaining = getRestRemainingSeconds(session, now);
+  const restDuration = useWorkoutDraft(
+    `${session.user_id}:workout-session:${session.id}:rest-duration`,
+    getInitialRestDuration(session),
+  );
+  const startTimer = useStartRestTimer();
+  const stopTimer = useStopRestTimer();
+  const pauseTimer = usePauseRestTimer();
+  const resumeTimer = useResumeRestTimer();
+  const timerBusy = startTimer.isPending || stopTimer.isPending || pauseTimer.isPending || resumeTimer.isPending;
+  const isTimerPaused = session.rest_paused_remaining_seconds !== null;
+  const hasRunningTimer = session.rest_started_at !== null && session.rest_duration_seconds !== null;
+  const timerExpired = restRemaining === 0;
+
+  const runTimerAction = async (action: 'start' | 'pause' | 'resume' | 'stop') => {
+    onError('');
+    try {
+      if (action === 'start') {
+        const durationSeconds = Number(restDuration.getValue());
+        if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 3600) {
+          throw new Error('Enter a rest duration from 1 to 3600 seconds.');
+        }
+        await restDuration.flush();
+        await startTimer.mutateAsync({ sessionId: session.id, durationSeconds });
+      } else if (action === 'pause') {
+        await pauseTimer.mutateAsync(session.id);
+      } else if (action === 'resume') {
+        await resumeTimer.mutateAsync(session.id);
+      } else {
+        await stopTimer.mutateAsync(session.id);
+      }
+    } catch (error) {
+      onError(errorMessage(error, 'Could not update the rest timer. Try again.'));
+    }
+  };
+
+  return (
+    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <AppText style={{ fontWeight: '700' }}>Rest timer</AppText>
+      <AppText accessibilityLabel={`Rest timer ${restRemaining === null ? 'not running' : formatDuration(restRemaining)}`} style={styles.timer}>
+        {restRemaining === null ? '--:--' : formatDuration(restRemaining)}
+      </AppText>
+      {timerExpired ? <AppText accessibilityLiveRegion="polite" variant="caption">Rest complete</AppText> : null}
+      {workoutPaused ? (
+        <AppText variant="caption">The timer is paused with the workout and will resume with it.</AppText>
+      ) : (
+        <>
+          <View style={styles.row}>
+            <Field
+              label="Rest duration (seconds)"
+              value={restDuration.value}
+              onChangeText={restDuration.setValue}
+              keyboardType="number-pad"
+              disabled={!restDuration.ready}
+            />
+            {hasRunningTimer && !timerExpired ? (
+              <AppButton label="Pause timer" disabled={timerBusy} onPress={() => void runTimerAction('pause')} />
+            ) : isTimerPaused ? (
+              <AppButton label="Resume timer" disabled={timerBusy} onPress={() => void runTimerAction('resume')} />
+            ) : (
+              <AppButton
+                label={timerExpired ? 'Restart timer' : 'Start timer'}
+                disabled={timerBusy || !restDuration.ready}
+                onPress={() => void runTimerAction('start')}
+              />
+            )}
+          </View>
+          {restRemaining !== null ? (
+            <AppButton label="Skip rest" disabled={timerBusy} onPress={() => void runTimerAction('stop')} />
+          ) : null}
+        </>
+      )}
+      {timerError ? <AppText accessibilityRole="alert" style={styles.error}>{timerError}</AppText> : null}
     </View>
   );
 }

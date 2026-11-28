@@ -115,16 +115,22 @@ describe('workout session UI utilities', () => {
       ],
     } as Json)).toEqual({
       description: 'Saved description',
+      categorySlug: null,
       instructions: [{ step_number: 1, instruction: 'Brace your core.' }],
       equipment: [],
     });
-    expect(readExerciseSnapshot(null)).toEqual({ description: null, instructions: [], equipment: [] });
+    expect(readExerciseSnapshot(null)).toEqual({
+      description: null,
+      categorySlug: null,
+      instructions: [],
+      equipment: [],
+    });
   });
 
   it('calculates only completed set metrics and omits meaningless zero-weight volume', () => {
     const exercise = {
       ...makeExercise(),
-      exercise_details_snapshot: { equipment: ['Dumbbells'] } as Json,
+      exercise_details_snapshot: { category: { slug: 'strength' }, equipment: ['Dumbbells'] } as Json,
       set_logs: [
         makeSet(),
         makeSet({
@@ -159,7 +165,7 @@ describe('workout session UI utilities', () => {
       ...detail,
       session_exercises: [{
         ...exercise,
-        exercise_details_snapshot: { equipment: ['Bodyweight'] } as Json,
+        exercise_details_snapshot: { category: { slug: 'strength' }, equipment: ['Bodyweight'] } as Json,
         set_logs: [makeSet({ actual_weight_kg: 60 })],
       }],
     };
@@ -173,5 +179,15 @@ describe('workout session UI utilities', () => {
       }],
     };
     expect(getWorkoutSummaryMetrics(zeroRepSet).volumeKg).toBeNull();
+
+    const cardioWithEquipment = {
+      ...detail,
+      session_exercises: [{
+        ...exercise,
+        exercise_details_snapshot: { category: { slug: 'cardio' }, equipment: ['Dumbbells'] } as Json,
+        set_logs: [makeSet({ actual_reps: 10, actual_weight_kg: 20 })],
+      }],
+    };
+    expect(getWorkoutSummaryMetrics(cardioWithEquipment).volumeKg).toBeNull();
   });
 });

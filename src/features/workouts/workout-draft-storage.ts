@@ -55,3 +55,24 @@ export function removeWorkoutDraft(key: string): Promise<void> {
   writeQueue = operation.catch(() => undefined);
   return operation;
 }
+
+function removeWorkoutDraftsWithPrefix(prefix: string): Promise<void> {
+  const operation = writeQueue.then(async () => {
+    const database = await getDatabase();
+    await database.runAsync(
+      'DELETE FROM workout_form_drafts WHERE substr(draft_key, 1, ?) = ?',
+      prefix.length,
+      prefix,
+    );
+  });
+  writeQueue = operation.catch(() => undefined);
+  return operation;
+}
+
+export function clearWorkoutDraftsForUser(userId: string): Promise<void> {
+  return removeWorkoutDraftsWithPrefix(`${userId}:`);
+}
+
+export function clearWorkoutDraftsForSession(userId: string, sessionId: string): Promise<void> {
+  return removeWorkoutDraftsWithPrefix(`${userId}:workout-session:${sessionId}:`);
+}

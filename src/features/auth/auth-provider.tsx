@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { User } from "@supabase/supabase-js";
 
 import type { AuthState } from "@/features/auth/auth-state";
+import { clearWorkoutDraftsForUser } from "@/features/workouts/workout-draft-lifecycle";
 import { queryClient } from "@/lib/query/query-client";
 import { supabase } from "@/lib/supabase/client";
 
@@ -19,7 +20,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const commitState = useCallback((nextState: AuthState) => {
     const previousUserId = stateRef.current.user?.id ?? null;
     const nextUserId = nextState.user?.id ?? null;
-    if (previousUserId !== nextUserId) queryClient.clear();
+    if (previousUserId !== nextUserId) {
+      queryClient.clear();
+      if (previousUserId) {
+        void clearWorkoutDraftsForUser(previousUserId).catch((error: unknown) => {
+          console.error("Could not clear local workout drafts for the signed-out account.", error);
+        });
+      }
+    }
     stateRef.current = nextState;
     setState(nextState);
   }, []);

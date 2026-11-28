@@ -9,10 +9,14 @@ jest.mock("@/lib/supabase/client", () => ({
     },
   },
 }));
+jest.mock("@/features/workouts/workout-draft-lifecycle", () => ({
+  clearWorkoutDraftsForUser: jest.fn().mockResolvedValue(undefined),
+}));
 
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { Pressable, Text } from "react-native";
 import type { AuthChangeEvent, Session, SupabaseClient, User } from "@supabase/supabase-js";
+import { clearWorkoutDraftsForUser } from "@/features/workouts/workout-draft-lifecycle";
 import { AuthProvider, useAuth } from "@/features/auth/auth-provider";
 import { supabase } from "@/lib/supabase/client";
 
@@ -32,9 +36,9 @@ function AuthProbe() {
   return <><Text>{`${status}:${user?.email ?? ""}`}</Text><Pressable testID="finish-recovery" onPress={completeRecovery}><Text>Finish</Text></Pressable></>;
 }
 
-function makeSession(confirmed = true): Session {
+function makeSession(confirmed = true, userId = "user-1"): Session {
   const user: User = {
-    id: "user-1",
+    id: userId,
     app_metadata: { provider: "email", providers: ["email"] },
     user_metadata: {},
     aud: "authenticated",
@@ -47,6 +51,7 @@ function makeSession(confirmed = true): Session {
 
 describe("AuthProvider", () => {
   beforeEach(() => {
+    jest.clearAllMocks();
     authCallback = null;
     mockAuth.signOut.mockResolvedValue({ error: null });
     mockAuth.onAuthStateChange.mockImplementation((callback) => {
@@ -70,6 +75,15 @@ describe("AuthProvider", () => {
     expect(view.getByText("signed-in:person@example.com")).toBeTruthy();
     await act(() => authCallback?.("SIGNED_OUT", null));
     expect(view.getByText("signed-out:")).toBeTruthy();
+    expect(clearWorkoutDraftsForUser).toHaveBeenCalledWith("user-1");
+  });
+
+  it("clears the previous account's workout drafts when the authenticated user changes", async () => {
+    const view = await render(<AuthProvider><AuthProbe /></AuthProvider>);
+    await act(() => authCallback?.("INITIAL_SESSION", makeSession()));
+    await act(() => authCallback?.("SIGNED_IN", makeSession(true, "user-2")));
+    expect(view.getByText("signed-in:person@example.com")).toBeTruthy();
+    expect(clearWorkoutDraftsForUser).toHaveBeenCalledWith("user-1");
   });
 
   it("routes recovery sessions separately until password reset completes", async () => {

@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 
 import { loadWorkoutDraft, removeWorkoutDraft, saveWorkoutDraft } from '@/features/workouts/workout-draft-storage';
 
-export function useWorkoutDraft<T>(key: string, initialValue: T) {
+export function useWorkoutDraft<T>(key: string, initialValue: T, enabled = true) {
   const [value, setValue] = useState<T>(initialValue);
   const valueRef = useRef(value);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  const ready = loadedKey === key;
+  const ready = enabled && loadedKey === key;
   const [storageError, setStorageError] = useState('');
   const generation = useRef(0);
   const cleared = useRef(false);
@@ -14,6 +14,9 @@ export function useWorkoutDraft<T>(key: string, initialValue: T) {
 
   useEffect(() => {
     const currentGeneration = ++generation.current;
+    if (!enabled) {
+      return () => { generation.current += 1; };
+    }
     cleared.current = false;
     void loadWorkoutDraft<T>(key).then((draft) => {
       if (generation.current !== currentGeneration) return;
@@ -30,7 +33,7 @@ export function useWorkoutDraft<T>(key: string, initialValue: T) {
       setLoadedKey(key);
     });
     return () => { generation.current += 1; };
-  }, [initialJson, key]);
+  }, [enabled, initialJson, key]);
 
   useEffect(() => {
     if (!ready || cleared.current) return;

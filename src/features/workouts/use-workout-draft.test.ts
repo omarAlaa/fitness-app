@@ -5,6 +5,18 @@ jest.mock('@/features/workouts/workout-draft-storage', () => ({
   loadWorkoutDraft: jest.fn(async (key: string) => mockStoredDrafts.get(key) ?? null),
   saveWorkoutDraft: jest.fn(async (key: string, value: unknown) => { mockStoredDrafts.set(key, value); }),
   removeWorkoutDraft: jest.fn(async (key: string) => { mockStoredDrafts.delete(key); }),
+  clearWorkoutDraftsForSession: jest.fn(async (userId: string, sessionId: string) => {
+    const prefix = `${userId}:workout-session:${sessionId}:`;
+    for (const key of mockStoredDrafts.keys()) {
+      if (key.startsWith(prefix)) mockStoredDrafts.delete(key);
+    }
+  }),
+  clearWorkoutDraftsForUser: jest.fn(async (userId: string) => {
+    const prefix = `${userId}:`;
+    for (const key of mockStoredDrafts.keys()) {
+      if (key.startsWith(prefix)) mockStoredDrafts.delete(key);
+    }
+  }),
 }));
 
 import { act, renderHook, waitFor } from '@testing-library/react-native';
@@ -68,4 +80,18 @@ test('allows future edits to persist after a saved draft is cleared', async () =
     draft.result.current.setValue('exercise-3');
   });
   await waitFor(() => expect(mockStoredDrafts.get('user-1:active-exercise')).toBe('exercise-3'));
+});
+
+test('does not load or autosave a draft until its remote session is available', async () => {
+  const key = 'user-1:workout-session:session-1:finish-notes';
+  mockStoredDrafts.set(key, 'saved notes');
+  let enabled = false;
+  const draft = await renderHook(() => useWorkoutDraft(key, 'server notes', enabled));
+  expect(draft.result.current.ready).toBe(false);
+  expect(draft.result.current.value).toBe('server notes');
+
+  enabled = true;
+  await draft.rerender(undefined);
+  await waitFor(() => expect(draft.result.current.value).toBe('saved notes'));
+  expect(draft.result.current.ready).toBe(true);
 });

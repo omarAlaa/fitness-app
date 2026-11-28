@@ -2,7 +2,13 @@
 jest.mock('expo-sqlite', () => ({ openDatabaseAsync: jest.fn() }));
 
 import * as SQLite from 'expo-sqlite';
-import { loadWorkoutDraft, removeWorkoutDraft, saveWorkoutDraft } from '@/features/workouts/workout-draft-storage';
+import {
+  clearWorkoutDraftsForSession,
+  clearWorkoutDraftsForUser,
+  loadWorkoutDraft,
+  removeWorkoutDraft,
+  saveWorkoutDraft,
+} from '@/features/workouts/workout-draft-storage';
 
 const mockExec = jest.fn();
 const mockGetFirst = jest.fn();
@@ -30,5 +36,25 @@ describe('workout form draft storage', () => {
     await removeWorkoutDraft('user:program:new');
     expect(mockRun).toHaveBeenNthCalledWith(1, expect.stringContaining('ON CONFLICT'), 'user:program:new', '{"name":"Strength"}');
     expect(mockRun).toHaveBeenNthCalledWith(2, 'DELETE FROM workout_form_drafts WHERE draft_key = ?', 'user:program:new');
+  });
+
+  it('clears only drafts belonging to the signed-out user', async () => {
+    const prefix = 'user-1:';
+    await clearWorkoutDraftsForUser('user-1');
+    expect(mockRun).toHaveBeenCalledWith(
+      'DELETE FROM workout_form_drafts WHERE substr(draft_key, 1, ?) = ?',
+      prefix.length,
+      prefix,
+    );
+  });
+
+  it('clears only drafts belonging to the completed session', async () => {
+    const prefix = 'user-1:workout-session:session-1:';
+    await clearWorkoutDraftsForSession('user-1', 'session-1');
+    expect(mockRun).toHaveBeenCalledWith(
+      'DELETE FROM workout_form_drafts WHERE substr(draft_key, 1, ?) = ?',
+      prefix.length,
+      prefix,
+    );
   });
 });

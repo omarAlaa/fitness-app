@@ -26,13 +26,24 @@ const workoutMutationNetworkOptions = {
 
 function useInvalidateWorkoutSessions() {
   const queryClient = useQueryClient();
-  return async (userId: string) => {
-    await Promise.all([
+  return async (
+    userId: string,
+    options: { activeOnly?: boolean; includeHistory?: boolean } = {},
+  ) => {
+    const invalidations = [
       queryClient.invalidateQueries({ queryKey: workoutSessionQueryKeys.active(userId) }),
-      queryClient.invalidateQueries({ queryKey: workoutSessionQueryKeys.details(userId) }),
-      queryClient.invalidateQueries({ queryKey: workoutSessionQueryKeys.histories(userId) }),
-      queryClient.invalidateQueries({ queryKey: workoutSessionQueryKeys.setHistories(userId) }),
-    ]);
+    ];
+    if (!options.activeOnly) {
+      invalidations.push(
+        queryClient.invalidateQueries({ queryKey: workoutSessionQueryKeys.details(userId) }),
+      );
+    }
+    if (options.includeHistory) {
+      invalidations.push(
+        queryClient.invalidateQueries({ queryKey: workoutSessionQueryKeys.histories(userId) }),
+      );
+    }
+    await Promise.all(invalidations);
   };
 }
 
@@ -114,7 +125,7 @@ export function useStartWorkoutSession() {
     ...workoutMutationNetworkOptions,
     mutationFn: service.startWorkoutSession,
     onSuccess: async () => {
-      if (user) await invalidate(user.id);
+      if (user) await invalidate(user.id, { activeOnly: true });
     },
   });
 }
@@ -150,7 +161,7 @@ export function useFinishWorkoutSession() {
     ...workoutMutationNetworkOptions,
     mutationFn: service.finishWorkoutSession,
     onSuccess: async () => {
-      if (user) await invalidate(user.id);
+      if (user) await invalidate(user.id, { includeHistory: true });
     },
   });
 }
@@ -163,7 +174,7 @@ export function useFinishWorkoutSessionWithNotes() {
     mutationFn: ({ sessionId, notes }: { sessionId: string; notes: string }) =>
       service.finishWorkoutSessionWithNotes(sessionId, notes),
     onSuccess: async () => {
-      if (user) await invalidate(user.id);
+      if (user) await invalidate(user.id, { includeHistory: true });
     },
   });
 }

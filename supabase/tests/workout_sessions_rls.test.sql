@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(70);
+select plan(73);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 values
@@ -41,6 +41,13 @@ select ok(not has_table_privilege('authenticated', 'public.set_logs', 'delete'),
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '50000000-0000-4000-8000-000000000001', true);
 select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select throws_ok($$insert into public.workout_day_exercises (
+  workout_day_id, exercise_id, position, sets, target_reps, target_reps_min, target_reps_max
+) values (
+  '50000000-0000-4000-8000-000000000020',
+  (select id from public.exercises where slug = 'push-up'),
+  2, 1, 10, null, 12
+)$$, '23514', null, 'Program prescriptions reject a rep range with one missing bound');
 select lives_ok(
   $$select public.start_workout_session('50000000-0000-4000-8000-000000000010', '50000000-0000-4000-8000-000000000020')$$,
   'User A can atomically start a workout from an owned program day'
@@ -56,6 +63,19 @@ select is((select count(*)::integer from public.session_exercises where session_
 select is((select count(*)::integer from public.set_logs
   where session_exercise_id in (select id from public.session_exercises where session_id = current_setting('test.session_id')::uuid)), 5,
   'Starting a session creates the prescribed set slots');
+reset role;
+select throws_ok($$insert into public.session_exercises (
+  session_id, exercise_id, position, exercise_name_snapshot, exercise_details_snapshot,
+  source_exercise_name_snapshot, source_exercise_snapshot, prescribed_sets,
+  target_reps_min, target_reps_max
+) values (
+  current_setting('test.session_id')::uuid,
+  (select id from public.exercises where slug = 'push-up'),
+  2, 'Push-up', '{}'::jsonb, 'Push-up', '{}'::jsonb, 1, null, 8
+)$$, '23514', null, 'Session snapshots reject a rep range with one missing bound');
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '50000000-0000-4000-8000-000000000001', true);
+select set_config('request.jwt.claims', '{"sub":"50000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
 select is(public.start_workout_session(
   '50000000-0000-4000-8000-000000000010', '50000000-0000-4000-8000-000000000020'
 )::text, current_setting('test.session_id'), 'Retrying the same start request returns the existing session');
@@ -82,6 +102,9 @@ select throws_ok($$select public.log_workout_set(
   current_setting('test.session_exercise_id')::uuid,
   1::smallint, 10::smallint, 2001::numeric, null, null, false
 )$$, '23514', null, 'Set logging rejects out-of-range actual weight');
+select throws_ok($$select public.start_rest_timer(
+  current_setting('test.session_id')::uuid, null::smallint
+)$$, '22023', null, 'Rest timer RPC rejects a null duration');
 select lives_ok($$select public.start_rest_timer(current_setting('test.session_id')::uuid, 90::smallint)$$,
   'User A can start a persistent rest timer');
 select ok((select rest_started_at is not null and rest_duration_seconds = 90

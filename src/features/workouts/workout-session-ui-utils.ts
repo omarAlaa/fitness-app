@@ -3,6 +3,7 @@ import type { SessionExercise, WorkoutSession, WorkoutSessionDetail } from '@/fe
 
 export type ExerciseSnapshot = {
   description: string | null;
+  categorySlug: string | null;
   instructions: { step_number: number; instruction: string }[];
   equipment: string[];
 };
@@ -57,10 +58,16 @@ export function getInitialRepTarget(exercise: SessionExercise): number | null {
 
 export function readExerciseSnapshot(value: Json): ExerciseSnapshot {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return { description: null, instructions: [], equipment: [] };
+    return { description: null, categorySlug: null, instructions: [], equipment: [] };
   }
 
   const description = typeof value.description === 'string' ? value.description : null;
+  const rawCategory = typeof value.category === 'object' && value.category !== null && !Array.isArray(value.category)
+    ? value.category
+    : null;
+  const categorySlug = rawCategory && typeof rawCategory.slug === 'string'
+    ? rawCategory.slug.trim().toLowerCase()
+    : null;
   const rawInstructions = Array.isArray(value.instructions) ? value.instructions : [];
   const equipment = Array.isArray(value.equipment)
     ? value.equipment.filter((item): item is string => typeof item === 'string')
@@ -78,7 +85,7 @@ export function readExerciseSnapshot(value: Json): ExerciseSnapshot {
     return [{ step_number: item.step_number, instruction: item.instruction }];
   });
 
-  return { description, instructions, equipment };
+  return { description, categorySlug, instructions, equipment };
 }
 
 export function getWorkoutSummaryMetrics(session: WorkoutSessionDetail): WorkoutSummaryMetrics {
@@ -92,13 +99,16 @@ export function getWorkoutSummaryMetrics(session: WorkoutSessionDetail): Workout
     const completedSets = exercise.set_logs.filter((set) => set.is_completed);
     if (completedSets.length > 0) exerciseCount += 1;
     completedSetCount += completedSets.length;
-    const equipment = readExerciseSnapshot(exercise.exercise_details_snapshot).equipment;
+    const snapshot = readExerciseSnapshot(exercise.exercise_details_snapshot);
+    const equipment = snapshot.equipment;
+    const isStrengthExercise = snapshot.categorySlug === 'strength';
     const hasExternalResistance = equipment.some((item) => item.trim().toLowerCase() !== 'bodyweight');
 
     for (const set of completedSets) {
       totalReps += set.actual_reps ?? 0;
       if (
-        hasExternalResistance
+        isStrengthExercise
+        && hasExternalResistance
         && set.actual_reps !== null
         && set.actual_reps > 0
         && set.actual_weight_kg !== null

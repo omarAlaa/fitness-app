@@ -13,6 +13,8 @@ import { useWorkoutProgram, useWorkoutPrograms } from '@/features/workouts/worko
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 const mockSetMutation = { mutateAsync: jest.fn() };
 const mockStartMutation = { mutateAsync: jest.fn() };
+const mockFinishMutation = { mutateAsync: jest.fn() };
+const mockStartTimerMutation = { mutateAsync: jest.fn() };
 const mockWorkoutDrafts = new Map<string, unknown>();
 const mockNetworkState = { isConnected: true as boolean | null, isInternetReachable: true as boolean | null };
 const mockActiveQuery = {
@@ -120,13 +122,16 @@ jest.mock('expo-router', () => ({
   usePreventRemove: jest.fn(),
   useRouter: () => mockRouter,
 }));
+jest.mock('@/features/auth/auth-provider', () => ({
+  useAuth: () => ({ user: { id: 'user-1' } }),
+}));
 jest.mock('expo-network', () => ({
   useNetworkState: () => ({ ...mockNetworkState }),
 }));
 jest.mock('@/features/workouts/workout-session-queries', () => ({
   useActiveWorkoutSession: jest.fn(),
   useCancelWorkoutSession: jest.fn(() => ({ mutateAsync: jest.fn() })),
-  useFinishWorkoutSessionWithNotes: jest.fn(() => ({ mutateAsync: jest.fn() })),
+  useFinishWorkoutSessionWithNotes: jest.fn(() => ({ mutateAsync: mockFinishMutation.mutateAsync, isPending: false })),
   useLogWorkoutSet: jest.fn(),
   usePauseRestTimer: jest.fn(() => ({ mutateAsync: jest.fn() })),
   usePauseWorkoutSession: jest.fn(() => ({ mutateAsync: jest.fn() })),
@@ -134,7 +139,7 @@ jest.mock('@/features/workouts/workout-session-queries', () => ({
   useResumeRestTimer: jest.fn(() => ({ mutateAsync: jest.fn() })),
   useResumeWorkoutSession: jest.fn(() => ({ mutateAsync: jest.fn() })),
   useSkipSessionExercise: jest.fn(() => ({ mutateAsync: jest.fn() })),
-  useStartRestTimer: jest.fn(() => ({ mutateAsync: jest.fn() })),
+  useStartRestTimer: jest.fn(() => ({ mutateAsync: mockStartTimerMutation.mutateAsync, isPending: false })),
   useStartWorkoutSession: jest.fn(),
   useStopRestTimer: jest.fn(() => ({ mutateAsync: jest.fn() })),
   useWorkoutSession: jest.fn(),
@@ -147,6 +152,12 @@ jest.mock('@/features/workouts/workout-draft-storage', () => ({
   loadWorkoutDraft: jest.fn(async (key: string) => mockWorkoutDrafts.get(key) ?? null),
   saveWorkoutDraft: jest.fn(async (key: string, value: unknown) => { mockWorkoutDrafts.set(key, value); }),
   removeWorkoutDraft: jest.fn(async (key: string) => { mockWorkoutDrafts.delete(key); }),
+  clearWorkoutDraftsForSession: jest.fn(async (userId: string, sessionId: string) => {
+    const prefix = `${userId}:workout-session:${sessionId}:`;
+    for (const key of mockWorkoutDrafts.keys()) {
+      if (key.startsWith(prefix)) mockWorkoutDrafts.delete(key);
+    }
+  }),
 }));
 jest.mock('@/features/exercises/exercise-queries', () => ({
   useExercise: jest.fn(() => ({ data: undefined, isPending: false, isError: false })),
@@ -196,6 +207,8 @@ beforeEach(() => {
   mockActiveQuery.refetch.mockResolvedValue({ data: null, isError: false } as never);
   mockStartMutation.mutateAsync.mockResolvedValue('session-1');
   mockSetMutation.mutateAsync.mockResolvedValue('set-1');
+  mockFinishMutation.mutateAsync.mockResolvedValue(undefined);
+  mockStartTimerMutation.mutateAsync.mockResolvedValue(undefined);
   mockWorkoutQuery.data = mockSession as never;
   mockWorkoutQuery.isPending = false;
   mockWorkoutQuery.isError = false;
@@ -323,4 +336,42 @@ it('restores the selected exercise after unmounting and reopening the active wor
   await render(<ActiveWorkoutScreen />);
   await waitFor(() => expect(screen.getByText('Exercise 2 of 2')).toBeTruthy());
   expect(screen.getByText('Row')).toBeTruthy();
+});
+
+it('persists rest duration and exposes the ticking timer without a per-second live region', async () => {
+  await render(<ActiveWorkoutScreen />);
+  await waitFor(() => expect(screen.getByLabelText('Rest timer not running')).toBeTruthy());
+
+  const timer = screen.getByLabelText('Rest timer not running');
+  expect(timer.props.accessibilityLiveRegion).toBeUndefined();
+  await fireEvent.changeText(screen.getByLabelText('Rest duration (seconds)'), '45');
+  await waitFor(() => expect(mockWorkoutDrafts.get('user-1:workout-session:session-1:rest-duration')).toBe('45'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Start timer' }));
+
+  await waitFor(() => expect(mockStartTimerMutation.mutateAsync).toHaveBeenCalledWith({
+    sessionId: 'session-1',
+    durationSeconds: 45,
+  }));
+});
+
+it('restores finish notes after a failed finish and clears session drafts after success', async () => {
+  await render(<ActiveWorkoutScreen />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Finish workout' }).props.disabled).toBeFalsy());
+  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.changeText(screen.getByLabelText('Workout notes (optional)'), 'Keep the last set light');
+  await waitFor(() => expect(mockWorkoutDrafts.get('user-1:workout-session:session-1:finish-notes')).toBe('Keep the last set light'));
+
+  mockFinishMutation.mutateAsync.mockRejectedValueOnce(new Error('Network unavailable'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Finish and save' }));
+  await waitFor(() => expect(screen.getByText('Network unavailable')).toBeTruthy());
+  expect(screen.getByDisplayValue('Keep the last set light')).toBeTruthy();
+
+  mockFinishMutation.mutateAsync.mockResolvedValue(undefined);
+  await fireEvent.press(screen.getByRole('button', { name: 'Finish and save' }));
+  await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/(app)/workouts/summary/session-1'));
+  expect([...mockWorkoutDrafts.keys()].some((key) => key.startsWith('user-1:workout-session:session-1:'))).toBe(false);
+  expect(mockFinishMutation.mutateAsync).toHaveBeenLastCalledWith({
+    sessionId: 'session-1',
+    notes: 'Keep the last set light',
+  });
 });
