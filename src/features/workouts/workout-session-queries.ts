@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '@/features/auth/auth-provider';
 import * as service from '@/features/workouts/workout-session-service';
@@ -12,9 +12,16 @@ export const workoutSessionQueryKeys = {
   histories: (userId: string) => ['workout-sessions', 'history', userId] as const,
   history: (userId: string, page: number, pageSize: number) =>
     ['workout-sessions', 'history', userId, page, pageSize] as const,
+  infiniteHistory: (userId: string, pageSize: number) =>
+    ['workout-sessions', 'history', userId, 'infinite', pageSize] as const,
   setHistories: (userId: string) => ['workout-sessions', 'set-history', userId] as const,
   setHistory: (userId: string, sessionId: string) =>
     ['workout-sessions', 'set-history', userId, sessionId] as const,
+};
+
+const workoutMutationNetworkOptions = {
+  networkMode: 'always' as const,
+  retry: false,
 };
 
 function useInvalidateWorkoutSessions() {
@@ -39,6 +46,7 @@ export function useActiveWorkoutSession() {
     },
     enabled: Boolean(user),
     refetchOnMount: 'always',
+    refetchOnWindowFocus: 'always',
     refetchOnReconnect: true,
   });
 }
@@ -52,6 +60,8 @@ export function useWorkoutSession(sessionId: string | null) {
       return service.fetchWorkoutSessionById(user.id, sessionId);
     },
     enabled: Boolean(user && sessionId),
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: 'always',
     refetchOnReconnect: true,
   });
 }
@@ -82,10 +92,26 @@ export function useCompletedWorkoutSessions(page: number, pageSize: number) {
   });
 }
 
+export function useInfiniteCompletedWorkoutSessions(pageSize = 20) {
+  const { user } = useAuth();
+  return useInfiniteQuery({
+    queryKey: workoutSessionQueryKeys.infiniteHistory(user?.id ?? 'signed-out', pageSize),
+    queryFn: ({ pageParam }) => {
+      if (!user) throw new Error('Sign in to view workout history.');
+      return service.fetchCompletedWorkoutSessions(user.id, { page: pageParam, pageSize });
+    },
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) => lastPage.hasNextPage ? lastPage.page + 1 : undefined,
+    enabled: Boolean(user),
+    refetchOnReconnect: true,
+  });
+}
+
 export function useStartWorkoutSession() {
   const { user } = useAuth();
   const invalidate = useInvalidateWorkoutSessions();
   return useMutation({
+    ...workoutMutationNetworkOptions,
     mutationFn: service.startWorkoutSession,
     onSuccess: async () => {
       if (user) await invalidate(user.id);
@@ -97,6 +123,7 @@ export function usePauseWorkoutSession() {
   const { user } = useAuth();
   const invalidate = useInvalidateWorkoutSessions();
   return useMutation({
+    ...workoutMutationNetworkOptions,
     mutationFn: service.pauseWorkoutSession,
     onSuccess: async () => {
       if (user) await invalidate(user.id);
@@ -108,6 +135,7 @@ export function useResumeWorkoutSession() {
   const { user } = useAuth();
   const invalidate = useInvalidateWorkoutSessions();
   return useMutation({
+    ...workoutMutationNetworkOptions,
     mutationFn: service.resumeWorkoutSession,
     onSuccess: async () => {
       if (user) await invalidate(user.id);
@@ -119,7 +147,21 @@ export function useFinishWorkoutSession() {
   const { user } = useAuth();
   const invalidate = useInvalidateWorkoutSessions();
   return useMutation({
+    ...workoutMutationNetworkOptions,
     mutationFn: service.finishWorkoutSession,
+    onSuccess: async () => {
+      if (user) await invalidate(user.id);
+    },
+  });
+}
+
+export function useFinishWorkoutSessionWithNotes() {
+  const { user } = useAuth();
+  const invalidate = useInvalidateWorkoutSessions();
+  return useMutation({
+    ...workoutMutationNetworkOptions,
+    mutationFn: ({ sessionId, notes }: { sessionId: string; notes: string }) =>
+      service.finishWorkoutSessionWithNotes(sessionId, notes),
     onSuccess: async () => {
       if (user) await invalidate(user.id);
     },
@@ -130,6 +172,7 @@ export function useCancelWorkoutSession() {
   const { user } = useAuth();
   const invalidate = useInvalidateWorkoutSessions();
   return useMutation({
+    ...workoutMutationNetworkOptions,
     mutationFn: service.cancelWorkoutSession,
     onSuccess: async () => {
       if (user) await invalidate(user.id);
@@ -141,6 +184,7 @@ export function useSkipSessionExercise() {
   const { user } = useAuth();
   const invalidate = useInvalidateWorkoutSessions();
   return useMutation({
+    ...workoutMutationNetworkOptions,
     mutationFn: service.skipSessionExercise,
     onSuccess: async () => {
       if (user) await invalidate(user.id);
@@ -152,6 +196,7 @@ export function useReplaceSessionExercise() {
   const { user } = useAuth();
   const invalidate = useInvalidateWorkoutSessions();
   return useMutation({
+    ...workoutMutationNetworkOptions,
     mutationFn: ({ sessionExerciseId, replacementExerciseId }: {
       sessionExerciseId: string;
       replacementExerciseId: string;
@@ -166,6 +211,7 @@ export function useReorderSessionExercises() {
   const { user } = useAuth();
   const invalidate = useInvalidateWorkoutSessions();
   return useMutation({
+    ...workoutMutationNetworkOptions,
     mutationFn: ({ sessionId, sessionExerciseIds }: { sessionId: string; sessionExerciseIds: string[] }) =>
       service.reorderSessionExercises(sessionId, sessionExerciseIds),
     onSuccess: async () => {
@@ -178,6 +224,7 @@ export function useLogWorkoutSet() {
   const { user } = useAuth();
   const invalidate = useInvalidateWorkoutSessions();
   return useMutation({
+    ...workoutMutationNetworkOptions,
     mutationFn: (input: LogWorkoutSetInput) => service.logWorkoutSet(input),
     onSuccess: async () => {
       if (user) await invalidate(user.id);
@@ -189,6 +236,7 @@ export function useStartRestTimer() {
   const { user } = useAuth();
   const invalidate = useInvalidateWorkoutSessions();
   return useMutation({
+    ...workoutMutationNetworkOptions,
     mutationFn: ({ sessionId, durationSeconds }: { sessionId: string; durationSeconds: number }) =>
       service.startRestTimer(sessionId, durationSeconds),
     onSuccess: async () => {
@@ -201,7 +249,32 @@ export function useStopRestTimer() {
   const { user } = useAuth();
   const invalidate = useInvalidateWorkoutSessions();
   return useMutation({
+    ...workoutMutationNetworkOptions,
     mutationFn: service.stopRestTimer,
+    onSuccess: async () => {
+      if (user) await invalidate(user.id);
+    },
+  });
+}
+
+export function usePauseRestTimer() {
+  const { user } = useAuth();
+  const invalidate = useInvalidateWorkoutSessions();
+  return useMutation({
+    ...workoutMutationNetworkOptions,
+    mutationFn: service.pauseRestTimer,
+    onSuccess: async () => {
+      if (user) await invalidate(user.id);
+    },
+  });
+}
+
+export function useResumeRestTimer() {
+  const { user } = useAuth();
+  const invalidate = useInvalidateWorkoutSessions();
+  return useMutation({
+    ...workoutMutationNetworkOptions,
+    mutationFn: service.resumeRestTimer,
     onSuccess: async () => {
       if (user) await invalidate(user.id);
     },

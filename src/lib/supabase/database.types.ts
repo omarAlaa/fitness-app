@@ -625,6 +625,7 @@ type WorkoutTables = {
       duration_seconds: number | null;
       rest_started_at: string | null;
       rest_duration_seconds: number | null;
+      rest_paused_remaining_seconds: number | null;
       notes: string | null;
       created_at: string;
       updated_at: string;
@@ -645,6 +646,7 @@ type WorkoutTables = {
       duration_seconds?: number | null;
       rest_started_at?: string | null;
       rest_duration_seconds?: number | null;
+      rest_paused_remaining_seconds?: number | null;
       notes?: string | null;
       created_at?: string;
       updated_at?: string;
@@ -665,6 +667,7 @@ type WorkoutTables = {
       duration_seconds?: number | null;
       rest_started_at?: string | null;
       rest_duration_seconds?: number | null;
+      rest_paused_remaining_seconds?: number | null;
       notes?: string | null;
       created_at?: string;
       updated_at?: string;
@@ -797,14 +800,17 @@ type WorkoutFunctions = {
   delete_workout_day: { Args: { p_day_id: string }; Returns: undefined };
   duplicate_workout_plan: { Args: { p_source_plan_id: string }; Returns: string };
   finish_workout_session: { Args: { p_session_id: string }; Returns: string };
+  finish_workout_session_with_notes: { Args: { p_session_id: string; p_notes: string | null }; Returns: string };
   log_workout_set: { Args: { p_session_exercise_id: string; p_set_number: number; p_actual_reps: number | null; p_actual_weight_kg: number | null; p_rpe: number | null; p_notes: string | null; p_is_completed: boolean }; Returns: string };
   pause_workout_session: { Args: { p_session_id: string }; Returns: string };
+  pause_rest_timer: { Args: { p_session_id: string }; Returns: string };
   remove_workout_day_exercise: { Args: { p_item_id: string }; Returns: undefined };
   reorder_session_exercises: { Args: { p_session_id: string; p_session_exercise_ids: string[] }; Returns: undefined };
   reorder_workout_days: { Args: { p_plan_id: string; p_day_ids: string[]; p_expected_updated_at: string }; Returns: undefined };
   reorder_workout_day_exercises: { Args: { p_day_id: string; p_item_ids: string[]; p_expected_updated_at: string }; Returns: undefined };
   replace_session_exercise: { Args: { p_session_exercise_id: string; p_replacement_exercise_id: string }; Returns: string };
   resume_workout_session: { Args: { p_session_id: string }; Returns: string };
+  resume_rest_timer: { Args: { p_session_id: string }; Returns: string };
   skip_session_exercise: { Args: { p_session_exercise_id: string }; Returns: string };
   start_rest_timer: { Args: { p_session_id: string; p_duration_seconds: number }; Returns: string };
   start_workout_session: { Args: { p_workout_plan_id: string; p_workout_day_id: string; p_notes?: string | null }; Returns: string };

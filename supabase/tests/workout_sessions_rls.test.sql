@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(63);
+select plan(70);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 values
@@ -87,11 +87,24 @@ select lives_ok($$select public.start_rest_timer(current_setting('test.session_i
 select ok((select rest_started_at is not null and rest_duration_seconds = 90
   from public.workout_sessions where id = current_setting('test.session_id')::uuid),
   'Rest timer start and duration are persisted');
+select lives_ok($$select public.pause_rest_timer(current_setting('test.session_id')::uuid)$$,
+  'User A can pause a rest timer');
+select ok((select rest_started_at is null and rest_duration_seconds is null
+    and rest_paused_remaining_seconds between 0 and 90
+  from public.workout_sessions where id = current_setting('test.session_id')::uuid),
+  'Pausing a rest timer persists its remaining duration');
+select lives_ok($$select public.resume_rest_timer(current_setting('test.session_id')::uuid)$$,
+  'User A can resume a paused rest timer');
+select ok((select rest_started_at is not null and rest_duration_seconds between 0 and 90
+    and rest_paused_remaining_seconds is null
+  from public.workout_sessions where id = current_setting('test.session_id')::uuid),
+  'Resuming a rest timer persists a new start timestamp');
 select lives_ok($$select public.pause_workout_session(current_setting('test.session_id')::uuid)$$,
   'User A can pause a workout');
 select ok((select paused_at is not null and rest_started_at is null
+    and rest_paused_remaining_seconds between 0 and 90
   from public.workout_sessions where id = current_setting('test.session_id')::uuid),
-  'Pausing is timestamped and stops the rest timer');
+  'Pausing a workout preserves the rest timer remaining duration');
 select throws_ok($$select public.log_workout_set(
   current_setting('test.session_exercise_id')::uuid,
   2::smallint, 8::smallint, 20::numeric, null, null, false
@@ -99,8 +112,9 @@ select throws_ok($$select public.log_workout_set(
 select lives_ok($$select public.resume_workout_session(current_setting('test.session_id')::uuid)$$,
   'User A can resume a workout');
 select ok((select paused_at is null and paused_duration_seconds >= 0
+    and rest_started_at is not null and rest_paused_remaining_seconds is null
   from public.workout_sessions where id = current_setting('test.session_id')::uuid),
-  'Resuming accumulates paused time and clears the pause timestamp');
+  'Resuming accumulates paused time and restarts the paused rest timer');
 select lives_ok($$select public.log_workout_set(
   current_setting('test.session_exercise_id')::uuid,
   2::smallint, 10::smallint, 20::numeric, null, null, true
@@ -111,10 +125,14 @@ select lives_ok($$select public.log_workout_set(
 )$$, 'User A can log a set for another session exercise');
 select is((select status from public.session_exercises where id = current_setting('test.session_exercise_id')::uuid),
   'completed', 'An exercise is marked complete after its prescribed sets are completed');
+select lives_ok($$select public.finish_workout_session_with_notes(
+  current_setting('test.session_id')::uuid, 'Workout note'
+)$$, 'User A can atomically finish an active session with notes');
 select lives_ok($$select public.finish_workout_session(current_setting('test.session_id')::uuid)$$,
-  'User A can safely finish an active session');
-select lives_ok($$select public.finish_workout_session(current_setting('test.session_id')::uuid)$$,
-  'Retrying finish is idempotent');
+  'The original finish operation remains idempotent after finish-with-notes');
+select is((select notes from public.workout_sessions
+  where id = current_setting('test.session_id')::uuid),
+  'Workout note', 'Finish notes are stored with the completed session');
 select is((select count(*)::integer from public.workout_sessions where status = 'in_progress'), 0,
   'Finished sessions are no longer active');
 select is((select count(*)::integer from public.workout_sessions where status = 'completed'), 1,
@@ -196,6 +214,11 @@ select is((select count(*)::integer from public.session_exercises), 0, 'User B c
 select is((select count(*)::integer from public.set_logs), 0, 'User B cannot read User A set logs');
 select throws_ok($$select public.pause_workout_session(current_setting('test.session_id')::uuid)$$,
   'P0002', null, 'User B cannot pause User A session');
+select throws_ok($$select public.pause_rest_timer(current_setting('test.cancelled_session_id')::uuid)$$,
+  'P0002', null, 'User B cannot pause User A rest timer');
+select throws_ok($$select public.finish_workout_session_with_notes(
+  current_setting('test.session_id')::uuid, 'Unauthorized note'
+)$$, 'P0002', null, 'User B cannot finish User A session with notes');
 select throws_ok($$select public.log_workout_set(
   current_setting('test.session_exercise_id')::uuid,
   1::smallint, 12::smallint, 22.5::numeric, 8::numeric, null, true

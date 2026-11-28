@@ -34,6 +34,7 @@ import {
   useWorkoutProgram,
   useWorkoutPrograms,
 } from '@/features/workouts/workout-program-queries';
+import { useActiveWorkoutSession } from '@/features/workouts/workout-session-queries';
 import { workoutDayInputSchema, workoutExerciseInputSchema, workoutProgramInputSchema } from '@/features/workouts/workout-program-validation';
 import type {
   WorkoutDayExercise,
@@ -127,9 +128,17 @@ export function ProgramForm({ initialName = '', initialDescription = '', submitL
     </ScrollView>
   );
 }export function WorkoutProgramsScreen() {
-  const query = useWorkoutPrograms(); const router = useRouter(); const colors = useColors(); const programs = query.data ?? [];
+  const query = useWorkoutPrograms(); const active = useActiveWorkoutSession(); const router = useRouter(); const colors = useColors(); const programs = query.data ?? [];
   return <AppScreen style={styles.screen}><FlatList data={programs} keyExtractor={item => item.id} contentContainerStyle={styles.content}
-    ListHeaderComponent={<View style={styles.row}><AppText variant="title" style={{ flex: 1 }}>Workout programs</AppText><AppButton label="Create" onPress={() => router.push('/(app)/workouts/new' as Href)} /></View>}
+    ListHeaderComponent={<View style={styles.content}>
+      <View style={styles.row}><AppText variant="title" style={{ flex: 1 }}>Workout programs</AppText><AppButton label="Create" onPress={() => router.push('/(app)/workouts/new' as Href)} /></View>
+      <View style={styles.actions}>
+        <AppButton label="Start workout" onPress={() => router.push('/(app)/workouts/start' as Href)} />
+        <AppButton label="Workout history" onPress={() => router.push('/(app)/workouts/history' as Href)} />
+        {active.data ? <AppButton label="Resume workout" onPress={() => router.push(`/(app)/workouts/active/${active.data!.id}` as Href)} /> : null}
+      </View>
+      {active.isError ? <State title="Active workout unavailable" message="Could not check whether a workout is in progress." action="Retry" onAction={() => void active.refetch()} /> : null}
+    </View>}
     ListEmptyComponent={query.isPending ? <State title="Loading programs" message="Your programs will appear here." /> : query.isError ? <State title="Could not load programs" message="Check your connection and try again." action="Retry" onAction={() => void query.refetch()} /> : <State title="No programs yet" message="Create a program to organize your workout days." action="Create program" onAction={() => router.push('/(app)/workouts/new' as Href)} />}
     renderItem={({ item }) => <Pressable accessibilityRole="button" onPress={() => router.push(`/(app)/workouts/${item.id}` as Href)} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}><AppText style={{ fontWeight: '700' }}>{item.name}</AppText>{item.description ? <AppText numberOfLines={2}>{item.description}</AppText> : null}<AppText variant="caption">{item.workout_days.length} days | {item.workout_days.reduce((count, day) => count + day.workout_day_exercises.length, 0)} exercises | Updated {new Date(item.updated_at).toLocaleDateString()}</AppText></Pressable>} /></AppScreen>;
 }

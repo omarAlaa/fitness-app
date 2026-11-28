@@ -34,23 +34,45 @@ export function useWorkoutDraft<T>(key: string, initialValue: T) {
 
   useEffect(() => {
     if (!ready || cleared.current) return;
-    void saveWorkoutDraft(key, value).catch(() => {
+    void saveWorkoutDraft(key, value).then(() => {
+      setStorageError('');
+    }).catch(() => {
       setStorageError('Draft autosave failed. Keep the app open and try again.');
     });
   }, [key, ready, value]);
 
   const clear = useCallback(async () => {
     cleared.current = true;
-    await removeWorkoutDraft(key);
+    try {
+      await removeWorkoutDraft(key);
+      setStorageError('');
+    } catch (error) {
+      setStorageError('The saved draft could not be cleared from this device.');
+      throw error;
+    }
   }, [key]);
+
+  const flush = useCallback(async () => {
+    if (!ready) {
+      throw new Error('The saved draft is still loading. Try saving again in a moment.');
+    }
+    try {
+      await saveWorkoutDraft(key, valueRef.current);
+      setStorageError('');
+    } catch (error) {
+      setStorageError('The draft could not be saved on this device.');
+      throw error;
+    }
+  }, [key, ready]);
 
   const setDraft: Dispatch<SetStateAction<T>> = useCallback((nextValue) => {
     const resolvedValue = typeof nextValue === 'function'
       ? (nextValue as (currentValue: T) => T)(valueRef.current)
       : nextValue;
+    cleared.current = false;
     valueRef.current = resolvedValue;
     setValue(resolvedValue);
   }, []);
   const getValue = useCallback(() => valueRef.current, []);
-  return { value, setValue: setDraft, getValue, ready, storageError, clear };
+  return { value, setValue: setDraft, getValue, ready, storageError, clear, flush };
 }

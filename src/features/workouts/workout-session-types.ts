@@ -12,8 +12,13 @@ export type WorkoutSessionDetail = WorkoutSession & {
   session_exercises: SessionExerciseDetail[];
 };
 
+export type WorkoutSessionHistoryItem = WorkoutSession & {
+  exerciseCount: number;
+  completedSetCount: number;
+};
+
 export type SessionHistoryPage = {
-  items: WorkoutSession[];
+  items: WorkoutSessionHistoryItem[];
   page: number;
   pageSize: number;
   totalCount: number;

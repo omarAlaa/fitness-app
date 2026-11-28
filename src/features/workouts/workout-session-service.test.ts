@@ -1,7 +1,14 @@
 /* eslint-disable import/first */
 jest.mock('@/lib/supabase/client', () => ({ supabase: { from: jest.fn(), rpc: jest.fn() } }));
 
-import { logWorkoutSet, startWorkoutSession } from '@/features/workouts/workout-session-service';
+import {
+  finishWorkoutSessionWithNotes,
+  getCompletedWorkoutHistoryCounts,
+  logWorkoutSet,
+  pauseRestTimer,
+  resumeRestTimer,
+  startWorkoutSession,
+} from '@/features/workouts/workout-session-service';
 import { supabase } from '@/lib/supabase/client';
 
 const mockRpc = jest.mocked(supabase!.rpc);
@@ -11,6 +18,14 @@ beforeEach(() => {
 });
 
 describe('workout session service', () => {
+  it('counts performed exercises and completed sets without counting skipped or untouched exercises', () => {
+    expect(getCompletedWorkoutHistoryCounts([
+      { set_logs: [{ is_completed: true }, { is_completed: true }, { is_completed: false }] },
+      { set_logs: [{ is_completed: false }] },
+      { set_logs: [] },
+    ])).toEqual({ exerciseCount: 1, completedSetCount: 2 });
+  });
+
   it('starts a workout through the atomic database operation with normalized notes', async () => {
     mockRpc.mockResolvedValue({ data: 'session-1', error: null } as never);
 
@@ -51,6 +66,28 @@ describe('workout session service', () => {
       p_is_completed: true,
     });
     expect(mockRpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('finishes with trimmed notes through the atomic notes RPC', async () => {
+    mockRpc.mockResolvedValue({ data: 'session-1', error: null } as never);
+
+    await finishWorkoutSessionWithNotes('40000000-0000-4000-8000-000000000001', '  Great session  ');
+
+    expect(mockRpc).toHaveBeenCalledWith('finish_workout_session_with_notes', {
+      p_session_id: '40000000-0000-4000-8000-000000000001',
+      p_notes: 'Great session',
+    });
+  });
+
+  it('persists rest timer pause and resume through their database RPCs', async () => {
+    mockRpc.mockResolvedValue({ data: 'session-1', error: null } as never);
+    const sessionId = '40000000-0000-4000-8000-000000000001';
+
+    await pauseRestTimer(sessionId);
+    await resumeRestTimer(sessionId);
+
+    expect(mockRpc).toHaveBeenNthCalledWith(1, 'pause_rest_timer', { p_session_id: sessionId });
+    expect(mockRpc).toHaveBeenNthCalledWith(2, 'resume_rest_timer', { p_session_id: sessionId });
   });
 
   it('surfaces invalid input before making a database request', async () => {

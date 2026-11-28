@@ -10,6 +10,9 @@ jest.mock('@/features/workouts/use-workout-draft', () => { const React = require
 
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), usePreventRemove: jest.fn() }));
 jest.mock('@/features/workouts/workout-program-queries', () => ({ useWorkoutPrograms: jest.fn() }));
+jest.mock('@/features/workouts/workout-session-queries', () => ({
+  useActiveWorkoutSession: () => ({ data: null, isPending: false, isError: false, refetch: jest.fn() }),
+}));
 jest.mock('@/shared/theme/theme-provider', () => ({ useAppTheme: () => ({ colors: { background:'#fff',surface:'#fff',text:'#111',mutedText:'#666',border:'#ddd',primary:'#176B55',onPrimary:'#fff',danger:'#b00' }, spacing:{lg:24} }) }));
 jest.mock('@/shared/ui/app-screen', () => { const React=require('react'); const {View}=require('react-native'); return { AppScreen: ({children}: {children: React.ReactNode}) => React.createElement(View,null,children) }; });
 jest.mock('@/shared/ui/app-text', () => { const React=require('react'); const {Text}=require('react-native'); return { AppText: ({children}: {children: React.ReactNode}) => React.createElement(Text,null,children) }; });

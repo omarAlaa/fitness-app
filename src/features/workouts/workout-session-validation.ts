@@ -10,6 +10,11 @@ export const startWorkoutSessionSchema = z.object({
   notes: optionalNotes,
 });
 
+export const finishWorkoutSessionSchema = z.object({
+  sessionId: z.string().uuid(),
+  notes: optionalNotes,
+});
+
 export const logWorkoutSetSchema = z.object({
   sessionExerciseId: z.string().uuid(),
   setNumber: z.number().int().min(1).max(100),

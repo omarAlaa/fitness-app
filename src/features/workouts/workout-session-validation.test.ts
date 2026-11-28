@@ -1,6 +1,7 @@
 import {
   logWorkoutSetSchema,
   reorderSessionExercisesSchema,
+  finishWorkoutSessionSchema,
   sessionHistoryInputSchema,
   startWorkoutSessionSchema,
 } from '@/features/workouts/workout-session-validation';
@@ -17,6 +18,21 @@ describe('workout session validation', () => {
     expect(startWorkoutSessionSchema.safeParse({
       workoutPlanId: 'invalid',
       workoutDayId: '40000000-0000-4000-8000-000000000002',
+    }).success).toBe(false);
+  });
+
+  it('validates and trims notes supplied when finishing a session', () => {
+    expect(finishWorkoutSessionSchema.parse({
+      sessionId: '40000000-0000-4000-8000-000000000003',
+      notes: '  Strong finish  ',
+    })).toMatchObject({ notes: 'Strong finish' });
+    expect(finishWorkoutSessionSchema.safeParse({
+      sessionId: 'invalid',
+      notes: 'ok',
+    }).success).toBe(false);
+    expect(finishWorkoutSessionSchema.safeParse({
+      sessionId: '40000000-0000-4000-8000-000000000003',
+      notes: 'n'.repeat(2001),
     }).success).toBe(false);
   });
 

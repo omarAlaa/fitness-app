@@ -8,10 +8,15 @@ jest.mock("@/features/auth/use-auth-actions", () => ({
   useAuthActions: () => ({ pendingAction: null, error: null, signOut: jest.fn() }),
 }));
 
+jest.mock("@/features/workouts/workout-session-queries", () => ({
+  useActiveWorkoutSession: () => ({ data: null, isPending: false, isError: false, refetch: jest.fn() }),
+}));
+
 jest.mock("expo-router", () => {
   const React = require("react");
   const { View } = require("react-native");
   return {
+    useRouter: () => ({ push: jest.fn() }),
     Link: ({ href, children }: { href: string; children: ReactNode }) =>
       React.createElement(
         View,

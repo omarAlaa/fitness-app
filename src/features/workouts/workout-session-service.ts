@@ -5,6 +5,7 @@ import {
   logWorkoutSetSchema,
   reorderSessionExercisesSchema,
   replaceSessionExerciseSchema,
+  finishWorkoutSessionSchema,
   sessionHistoryInputSchema,
   startRestTimerSchema,
   startWorkoutSessionSchema,
@@ -28,6 +29,19 @@ export class WorkoutSessionServiceError extends Error {
     this.name = 'WorkoutSessionServiceError';
     this.code = code;
   }
+}
+
+export function getCompletedWorkoutHistoryCounts(
+  exercises: readonly { set_logs: readonly { is_completed: boolean }[] }[],
+): { exerciseCount: number; completedSetCount: number } {
+  let exerciseCount = 0;
+  let completedSetCount = 0;
+  for (const exercise of exercises) {
+    const completedSets = exercise.set_logs.filter((set) => set.is_completed).length;
+    if (completedSets > 0) exerciseCount += 1;
+    completedSetCount += completedSets;
+  }
+  return { exerciseCount, completedSetCount };
 }
 
 function getClient() {
@@ -148,7 +162,7 @@ export async function fetchCompletedWorkoutSessions(
   const to = from + pageSize - 1;
   const { data, error, count } = await getClient()
     .from('workout_sessions')
-    .select('*', { count: 'exact' })
+    .select('*, session_exercises(id, set_logs(id, is_completed))', { count: 'exact' })
     .eq('user_id', userId)
     .eq('status', 'completed')
     .order('started_at', { ascending: false })
@@ -159,7 +173,10 @@ export async function fetchCompletedWorkoutSessions(
     throw new WorkoutSessionServiceError('The workout history count was not returned.');
   }
   return {
-    items: data,
+    items: data.map(({ session_exercises, ...session }) => ({
+      ...session,
+      ...getCompletedWorkoutHistoryCounts(session_exercises),
+    })),
     page,
     pageSize,
     totalCount: count,
@@ -190,8 +207,17 @@ export async function resumeWorkoutSession(sessionId: string): Promise<void> {
 }
 
 export async function finishWorkoutSession(sessionId: string): Promise<void> {
-  const validSessionId = parseInput(workoutSessionIdSchema, sessionId);
-  const { error } = await getClient().rpc('finish_workout_session', { p_session_id: validSessionId });
+  const parsed = parseInput(finishWorkoutSessionSchema, { sessionId });
+  const { error } = await getClient().rpc('finish_workout_session', { p_session_id: parsed.sessionId });
+  if (error) throwSafeError(error);
+}
+
+export async function finishWorkoutSessionWithNotes(sessionId: string, notes: string): Promise<void> {
+  const parsed = parseInput(finishWorkoutSessionSchema, { sessionId, notes });
+  const { error } = await getClient().rpc('finish_workout_session_with_notes', {
+    p_session_id: parsed.sessionId,
+    p_notes: parsed.notes ?? null,
+  });
   if (error) throwSafeError(error);
 }
 
@@ -257,5 +283,17 @@ export async function startRestTimer(sessionId: string, durationSeconds: number)
 export async function stopRestTimer(sessionId: string): Promise<void> {
   const validSessionId = parseInput(workoutSessionIdSchema, sessionId);
   const { error } = await getClient().rpc('stop_rest_timer', { p_session_id: validSessionId });
+  if (error) throwSafeError(error);
+}
+
+export async function pauseRestTimer(sessionId: string): Promise<void> {
+  const validSessionId = parseInput(workoutSessionIdSchema, sessionId);
+  const { error } = await getClient().rpc('pause_rest_timer', { p_session_id: validSessionId });
+  if (error) throwSafeError(error);
+}
+
+export async function resumeRestTimer(sessionId: string): Promise<void> {
+  const validSessionId = parseInput(workoutSessionIdSchema, sessionId);
+  const { error } = await getClient().rpc('resume_rest_timer', { p_session_id: validSessionId });
   if (error) throwSafeError(error);
 }
