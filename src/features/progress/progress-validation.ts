@@ -122,3 +122,57 @@ export const exercisePerformanceSetSchema = z.object({
   notes: z.string().trim().max(2000).nullable(),
   isCompleted: z.boolean(),
 });
+
+export const measurementFormSchema = z.object({
+  measurementId: z.string().uuid().optional(),
+  measurementType: z.enum(measurementTypes),
+  value: z.number().positive(),
+  unit: z.string().trim().min(1).max(10),
+  measuredAt: z.union([z.string().datetime(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
+}).superRefine((value, ctx) => {
+  const validPairs: Record<(typeof measurementTypes)[number], readonly string[]> = {
+    height: ['cm', 'in'],
+    weight: ['kg', 'lb'],
+    body_fat: ['%'],
+    chest: ['cm', 'in'],
+    waist: ['cm', 'in'],
+    hips: ['cm', 'in'],
+    arms: ['cm', 'in'],
+    thighs: ['cm', 'in'],
+  };
+  if (!validPairs[value.measurementType].includes(value.unit)) {
+    ctx.addIssue({ code: 'custom', message: 'The unit is invalid for this measurement.' });
+  }
+});
+
+export const goalFormSchema = z.object({
+  goalId: z.string().uuid().optional(),
+  goalType: z.enum(goalTypes),
+  title: z.string().trim().min(1).max(100),
+  targetValue: z.number().positive().nullable(),
+  targetUnit: z.string().trim().min(1).max(20).nullable(),
+  startDate: z.string().date(),
+  targetDate: z.string().date().nullable(),
+  exerciseId: z.string().uuid().nullable(),
+  exerciseSlugSnapshot: z.string().trim().min(1).max(120).nullable().optional(),
+  bodyMeasurementType: z.enum(measurementTypes).nullable(),
+  targetDirection: z.enum(['lose', 'gain', 'maintain']).nullable(),
+  status: z.enum(['active', 'completed', 'paused', 'archived']),
+}).superRefine((goal, ctx) => {
+  if (goal.targetDate && goal.targetDate < goal.startDate) {
+    ctx.addIssue({ code: 'custom', message: 'Target date cannot precede start date.' });
+  }
+  if (goal.goalType === 'exercise_performance' && !goal.exerciseId) {
+    ctx.addIssue({ code: 'custom', message: 'Choose an exercise for this goal.' });
+  }
+  if (goal.goalType === 'weight_target'
+    && (goal.bodyMeasurementType !== 'weight' || !goal.targetDirection)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Weight goals require the weight measurement type and target direction.',
+    });
+  }
+  if (goal.goalType === 'body_measurement_target' && !goal.bodyMeasurementType) {
+    ctx.addIssue({ code: 'custom', message: 'Choose a body measurement type.' });
+  }
+});

@@ -32,6 +32,7 @@ export default function TodayRoute() {
         {auth.error ? <AuthMessage>{auth.error.message}</AuthMessage> : null}
         <Link href={"/(app)/exercises" as Href} asChild><AppButton label="Exercise library" /></Link>
         <Link href="/(app)/workouts" asChild><AppButton label="Workout programs" /></Link>
+        <Link href={"/(app)/progress" as Href} asChild><AppButton label="Progress" /></Link>
         <Link href="/profile" asChild><AppButton label="Profile" /></Link>
         <AppButton label="Sign out" onPress={() => void auth.signOut()} disabled={auth.pendingAction !== null} testID="sign-out-button" />
         {auth.pendingAction === "sign-out" ? <ActivityIndicator accessibilityLabel="Signing out" /> : null}
