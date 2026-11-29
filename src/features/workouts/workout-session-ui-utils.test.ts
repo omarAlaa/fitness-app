@@ -40,6 +40,8 @@ function makeExercise(overrides: Partial<SessionExercise> = {}): SessionExercise
   return {
     id: 'exercise-1',
     session_id: 'session-1',
+    exercise_slug_snapshot: 'squat',
+    performance_type: 'weight_reps',
     source_workout_day_exercise_id: 'plan-exercise-1',
     exercise_id: 'catalog-exercise-1',
     position: 0,
@@ -68,6 +70,8 @@ function makeSet(overrides: Partial<SetLog> = {}): SetLog {
     set_number: 1,
     actual_reps: 10,
     actual_weight_kg: 20,
+    actual_duration_seconds: null,
+    actual_distance_meters: null,
     is_completed: true,
     completed_at: '2026-01-01T00:01:00.000Z',
     rpe: null,

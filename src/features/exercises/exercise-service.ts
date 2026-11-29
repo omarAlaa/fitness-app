@@ -87,6 +87,7 @@ function mapExerciseColumns(row: Exercise): Exercise {
     description: row.description,
     category_id: row.category_id,
     difficulty: row.difficulty,
+    performance_type: row.performance_type,
     is_active: row.is_active,
     created_at: row.created_at,
     updated_at: row.updated_at,
