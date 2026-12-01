@@ -47,6 +47,12 @@ jest.mock('@/features/progress/progress-queries', () => ({
     isRefetching: false,
     refetch: jest.fn(),
   }),
+  useAllGoalProgress: () => ({
+    data: [],
+    isPending: false,
+    isError: false,
+    refetch: jest.fn(),
+  }),
   useInfiniteBodyMeasurements: () => ({
     data: { pages: [{ items: [], nextCursor: null }] },
     isPending: false,
@@ -72,7 +78,7 @@ describe('progress dashboard screen', () => {
     );
 
     expect(screen.getByText('Completed workouts')).toBeTruthy();
-    expect(screen.getByText('12')).toBeTruthy();
+    expect(screen.getAllByText('12').length).toBeGreaterThan(0);
     fireEvent.press(screen.getByText('7D'));
     expect(screen.getByText('7D')).toBeTruthy();
   });

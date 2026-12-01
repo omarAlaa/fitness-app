@@ -30,7 +30,10 @@ export function useUpdateProfile() {
       if (!user) throw new Error("Sign in to update your profile.");
       return updateProfile(user.id, input);
     },
-    onSuccess: (profile) => queryClient.setQueryData(profileQueryKeys.detail(profile.id), profile),
+    onSuccess: async (profile) => {
+      queryClient.setQueryData(profileQueryKeys.detail(profile.id), profile);
+      await queryClient.invalidateQueries({ queryKey: ["progress"] });
+    },
   });
 }
 

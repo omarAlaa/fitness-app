@@ -19,7 +19,7 @@ import {
   formatNumber,
   normalizeMeasurementValue,
 } from '@/features/progress/progress-format';
-import { useInfiniteBodyMeasurements, useProgressMutations } from '@/features/progress/progress-queries';
+import { useBodyMeasurement, useInfiniteBodyMeasurements, useProgressMutations } from '@/features/progress/progress-queries';
 import type { BodyMeasurementType } from '@/features/progress/progress-types';
 import { measurementFormSchema } from '@/features/progress/progress-validation';
 import { useAppTheme } from '@/shared/theme/theme-provider';
@@ -177,16 +177,12 @@ function MeasurementForm({ mode }: { mode: 'create' | 'edit' }) {
   const router = useRouter();
   const params = useLocalSearchParams<{
     measurementId?: string | string[];
-    measurementType?: string | string[];
   }>();
   const measurementId = typeof params.measurementId === 'string' ? params.measurementId : null;
-  const measurementType = typeof params.measurementType === 'string'
-    ? params.measurementType as BodyMeasurementType
-    : 'weight';
   const profile = useProfile();
   const mutations = useProgressMutations();
   const { colors, radius, spacing } = useAppTheme();
-  const editHistory = useInfiniteBodyMeasurements(measurementType, 100);
+  const measurementQuery = useBodyMeasurement(mode === 'edit' ? measurementId : null);
 
   const form = useForm<MeasurementFormValues>({
     resolver: zodResolver(measurementFormSchema),
@@ -203,9 +199,7 @@ function MeasurementForm({ mode }: { mode: 'create' | 'edit' }) {
 
   useEffect(() => {
     if (mode !== 'edit' || !measurementId) return;
-    const measurement = editHistory.data?.pages
-      .flatMap((page) => page.items)
-      .find((item) => item.id === measurementId);
+    const measurement = measurementQuery.data;
     if (!measurement) return;
     form.reset({
       measurementId,
@@ -214,7 +208,7 @@ function MeasurementForm({ mode }: { mode: 'create' | 'edit' }) {
       unit: measurement.unit,
       measuredAt: new Date(measurement.measured_at).toISOString(),
     });
-  }, [editHistory.data, form, mode, measurementId]);
+  }, [form, measurementId, measurementQuery.data, mode]);
 
   const submit = form.handleSubmit(async (values) => {
     const dateValue = /^\d{4}-\d{2}-\d{2}$/.test(values.measuredAt)
@@ -253,6 +247,34 @@ function MeasurementForm({ mode }: { mode: 'create' | 'edit' }) {
       ],
     );
   };
+
+  if (mode === 'edit' && !measurementId) {
+    return (
+      <AppScreen>
+        <ProgressEmptyState title="Measurement unavailable" message="Open a measurement from your history to edit it." />
+      </AppScreen>
+    );
+  }
+  if (mode === 'edit' && measurementQuery.isPending) {
+    return <AppScreen><ProgressLoadingState message="Loading measurement..." /></AppScreen>;
+  }
+  if (mode === 'edit' && measurementQuery.isError) {
+    return (
+      <AppScreen>
+        <ProgressErrorState
+          message="The measurement could not be loaded."
+          onRetry={() => void measurementQuery.refetch()}
+        />
+      </AppScreen>
+    );
+  }
+  if (mode === 'edit' && !measurementQuery.data) {
+    return (
+      <AppScreen>
+        <ProgressEmptyState title="Measurement unavailable" message="This measurement may have been deleted." />
+      </AppScreen>
+    );
+  }
 
   return (
     <AppScreen>

@@ -6,15 +6,21 @@ import { useProfile } from '@/features/profile/profile-queries';
 import { BarChart } from '@/features/progress/components/progress-charts';
 import {
   MetricCard,
+  ProgressBar,
   ProgressEmptyState,
   ProgressErrorState,
   ProgressLoadingState,
   ProgressSectionHeader,
 } from '@/features/progress/components/progress-components';
 import { formatDuration, formatNumber, getMeasurementLabel } from '@/features/progress/progress-format';
-import { getProgressDateRange, type ProgressDateRange } from '@/features/progress/progress-date-utils';
+import {
+  getProgressCurrentWeekStartDate,
+  getProgressDateRange,
+  type ProgressDateRange,
+} from '@/features/progress/progress-date-utils';
 import {
   useActivityByPeriod,
+  useAllGoalProgress,
   useFitnessGoalsProgress,
   useInfiniteBodyMeasurements,
   usePersonalRecords,
@@ -31,11 +37,21 @@ export function ProgressDashboardScreen() {
   const [range, setRange] = useState<ProgressDateRange>('30d');
   const timezone = profile.data?.timezone ?? 'UTC';
   const rangeDates = useMemo(() => getProgressDateRange(range, timezone), [range, timezone]);
+  const currentWeekStartDate = useMemo(() => getProgressCurrentWeekStartDate(timezone), [timezone]);
   const summary = useProgressSummary(timezone, rangeDates.from, rangeDates.to);
   const activity = useActivityByPeriod('week', timezone, rangeDates.from, rangeDates.to);
   const records = usePersonalRecords();
   const goals = useFitnessGoalsProgress();
+  const goalProgress = useAllGoalProgress();
   const measurements = useInfiniteBodyMeasurements('weight', 5);
+  const currentWeekWorkoutCount = useMemo(
+    () => activity.data?.find((item) => item.periodStart.slice(0, 10) === currentWeekStartDate)?.workoutCount ?? 0,
+    [activity.data, currentWeekStartDate],
+  );
+  const activeGoals = useMemo(
+    () => (goals.data ?? []).filter((goal) => goal.goal_type !== null && goal.status === 'active').slice(0, 3),
+    [goals.data],
+  );
   const measurementItems = useMemo(
     () => measurements.data?.pages.flatMap((page) => page.items) ?? [],
     [measurements.data?.pages],
@@ -53,6 +69,7 @@ export function ProgressDashboardScreen() {
               void activity.refetch();
               void records.refetch();
               void goals.refetch();
+              void goalProgress.refetch();
               void measurements.refetch();
             }}
             tintColor={colors.primary}
@@ -94,6 +111,14 @@ export function ProgressDashboardScreen() {
         ) : summary.data ? (
           <View style={styles.metrics}>
             <MetricCard label="Completed workouts" value={String(summary.data.totalCompletedWorkouts)} />
+            <MetricCard
+              label="Workouts this week"
+              value={activity.isPending
+                ? '…'
+                : activity.data
+                  ? String(currentWeekWorkoutCount)
+                  : 'Unavailable'}
+            />
             <MetricCard label="Active training days" value={String(summary.data.activeTrainingDays)} />
             <MetricCard label="Total duration" value={formatDuration(summary.data.totalDurationSeconds)} />
             <MetricCard label="Average duration" value={formatDuration(summary.data.averageDurationSeconds)} />
@@ -104,11 +129,12 @@ export function ProgressDashboardScreen() {
             />
           </View>
         ) : null}
-
         <View style={styles.section}>
           <ProgressSectionHeader
             title="Workout activity"
-            caption="Completed workouts by week"
+            caption={range === 'all'
+              ? 'Recent weekly activity; up to 52 periods. Summary totals include all history.'
+              : 'Completed workouts by week'}
             actionLabel="View activity"
             onAction={() => router.push('/(app)/progress/activity' as Href)}
           />
@@ -125,7 +151,7 @@ export function ProgressDashboardScreen() {
 
         <View style={styles.section}>
           <ProgressSectionHeader
-            title="Recent personal records"
+            title="Personal records"
             actionLabel="View exercises"
             onAction={() => router.push('/(app)/progress/exercises' as Href)}
           />
@@ -158,20 +184,38 @@ export function ProgressDashboardScreen() {
             actionLabel="View goals"
             onAction={() => router.push('/(app)/progress/goals' as Href)}
           />
-          {goals.isPending ? (
+          {goals.isPending || goalProgress.isPending ? (
             <ProgressLoadingState message="Loading goals..." />
-          ) : goals.isError ? (
-            <ProgressErrorState message="Goals could not be loaded." onRetry={() => void goals.refetch()} />
-          ) : goals.data && goals.data.length > 0 ? (
+          ) : goals.isError || goalProgress.isError ? (
+            <ProgressErrorState
+              message="Goals could not be loaded."
+              onRetry={() => { void goals.refetch(); void goalProgress.refetch(); }}
+            />
+          ) : activeGoals.length > 0 ? (
             <View style={styles.list}>
-              {goals.data.filter((goal) => goal.status === 'active').slice(0, 3).map((goal) => (
+              {activeGoals.map((goal) => {
+                const progress = goalProgress.data?.find((item) => item.goalId === goal.id);
+                return (
                 <View key={goal.id} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                   <AppText style={styles.cardTitle}>{goal.title}</AppText>
                   <AppText variant="caption">
                     {goal.target_value === null ? 'Target not set' : `Target ${formatNumber(goal.target_value)} ${goal.target_unit ?? ''}`}
                   </AppText>
+                  {progress ? (
+                    <>
+                      <ProgressBar value={progress.progressRatio} label={`${goal.title} progress`} />
+                      <AppText variant="caption">
+                        {progress.currentValue === null
+                          ? 'No data yet'
+                          : `Current ${formatNumber(progress.currentValue)}${progress.targetUnit ? ` / ${formatNumber(progress.targetValue ?? 0)} ${progress.targetUnit}` : ''}`}
+                      </AppText>
+                    </>
+                  ) : (
+                    <AppText accessibilityRole="alert" variant="caption">Progress is unavailable.</AppText>
+                  )}
                 </View>
-              ))}
+                );
+              })}
             </View>
           ) : (
             <ProgressEmptyState
@@ -196,10 +240,12 @@ export function ProgressDashboardScreen() {
           ) : measurementItems.length > 0 ? (
             <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <AppText style={styles.cardTitle}>
-                {getMeasurementLabel(measurementItems[0].measurement_type as 'weight')} 
+                {getMeasurementLabel(measurementItems[0].measurement_type as 'weight')}
               </AppText>
               <AppText>{formatNumber(measurementItems[0].value)} {measurementItems[0].unit}</AppText>
-              <AppText variant="caption">{new Date(measurementItems[0].measured_at).toLocaleString()}</AppText>
+              <AppText variant="caption">
+                {new Date(measurementItems[0].measured_at).toLocaleString(undefined, { timeZone: timezone })}
+              </AppText>
             </View>
           ) : (
             <ProgressEmptyState

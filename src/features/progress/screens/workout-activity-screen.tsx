@@ -42,7 +42,11 @@ export function WorkoutActivityScreen() {
       >
         <View style={styles.header}>
           <AppText variant="title">Workout activity</AppText>
-          <AppText variant="caption">Completed workouts and duration trends</AppText>
+          <AppText variant="caption">
+            {range === 'all'
+              ? 'All-time totals; charts show up to the latest 52 periods.'
+              : 'Completed workouts and duration trends'}
+          </AppText>
         </View>
 
         <View style={styles.filterRow}>

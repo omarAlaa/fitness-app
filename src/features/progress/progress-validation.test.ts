@@ -3,6 +3,7 @@ import {
   createProgressGoalSchema,
   exercisePerformanceSetSchema,
   measurementFormSchema,
+  updateProgressGoalSchema,
 } from '@/features/progress/progress-validation';
 
 describe('progress validation', () => {
@@ -65,6 +66,27 @@ describe('progress validation', () => {
     };
     expect(createProgressGoalSchema.safeParse(goal).success).toBe(false);
     expect(createProgressGoalSchema.safeParse({ ...goal, targetDirection: 'lose' }).success).toBe(true);
+  });
+
+  it('requires target values and units to be supplied together', () => {
+    const goal = {
+      goalType: 'workout_count' as const,
+      title: 'Complete workouts',
+      targetValue: 10,
+      targetUnit: null,
+      startDate: '2026-01-01',
+      targetDate: null,
+    };
+    expect(createProgressGoalSchema.safeParse(goal).success).toBe(false);
+    expect(updateProgressGoalSchema.safeParse({
+      goalId: '40000000-0000-4000-8000-000000000001',
+      title: 'Complete workouts',
+      targetValue: null,
+      targetUnit: 'workouts',
+      startDate: '2026-01-01',
+      targetDate: null,
+      status: 'active',
+    }).success).toBe(false);
   });
 
   it('validates exercise performance set ranges', () => {

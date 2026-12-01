@@ -11,7 +11,7 @@ const mockUpdateMaybeSingle = jest.fn();
 const mockInsert = jest.fn(() => ({ select: jest.fn(() => ({ single: mockInsertSingle })) }));
 const mockSelect = jest.fn(() => ({ eq: jest.fn(() => ({ maybeSingle: mockMaybeSingle })) }));
 const mockUpdate = jest.fn(() => ({ eq: jest.fn(() => ({ select: jest.fn(() => ({ maybeSingle: mockUpdateMaybeSingle })) })) }));
-const mockProfile = { id: "user-1", display_name: null, unit_system: "metric", created_at: "now", updated_at: "now" };
+const mockProfile = { id: "user-1", display_name: null, unit_system: "metric", timezone: "UTC", created_at: "now", updated_at: "now" };
 
 describe("profile service", () => {
   beforeEach(() => {
@@ -33,7 +33,7 @@ describe("profile service", () => {
   });
 
   it("updates only permitted profile fields and reports an RLS-filtered missing row", async () => {
-    const input = { display_name: "Omar", unit_system: "imperial" as const };
+    const input = { display_name: "Omar", unit_system: "imperial" as const, timezone: "America/New_York" };
     mockUpdateMaybeSingle.mockResolvedValueOnce({ data: { ...mockProfile, ...input }, error: null });
     await expect(updateProfile("user-1", input)).resolves.toMatchObject(input);
     expect(mockUpdate).toHaveBeenCalledWith(input);

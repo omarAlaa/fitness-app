@@ -92,6 +92,17 @@ export async function deleteBodyMeasurement(measurementId: string): Promise<void
   if (error) throwSafeError(error);
 }
 
+export async function getBodyMeasurement(measurementId: string): Promise<BodyMeasurement> {
+  const { data, error } = await getClient()
+    .from('body_measurements')
+    .select('*')
+    .eq('id', measurementId)
+    .maybeSingle();
+  if (error) throwSafeError(error);
+  if (!data) throw new ProgressServiceError('The requested progress record could not be found.', 'PGRST116');
+  return data;
+}
+
 export async function fetchBodyMeasurementHistory(
   measurementType: string,
   cursor?: { measuredAt: string; id: string } | null,
@@ -280,6 +291,7 @@ export async function fetchFitnessGoals(): Promise<FitnessGoal[]> {
   const { data, error } = await getClient()
     .from('fitness_goals')
     .select('*')
+    .not('goal_type', 'is', null)
     .order('created_at', { ascending: false });
   if (error) throwSafeError(error);
   return data;

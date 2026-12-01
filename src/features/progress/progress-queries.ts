@@ -28,6 +28,8 @@ export const progressQueryKeys = {
   goalProgress: (userId: string, goalId: string) =>
     ['progress', 'goal-progress', userId, goalId] as const,
   allGoalProgress: (userId: string) => ['progress', 'goal-progress', userId] as const,
+  measurement: (userId: string, measurementId: string) =>
+    ['progress', 'measurement', userId, measurementId] as const,
 };
 
 export function useProgressSummary(timezone = 'UTC', from?: string | null, to?: string | null) {
@@ -96,6 +98,18 @@ export function useInfiniteBodyMeasurements(measurementType: string, limit = 50)
     initialPageParam: null as BodyMeasurementHistoryCursor | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     enabled: Boolean(user && measurementType),
+  });
+}
+
+export function useBodyMeasurement(measurementId: string | null) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: progressQueryKeys.measurement(user?.id ?? 'signed-out', measurementId ?? 'missing'),
+    queryFn: () => {
+      if (!user || !measurementId) throw new Error('Sign in to view this measurement.');
+      return service.getBodyMeasurement(measurementId);
+    },
+    enabled: Boolean(user && measurementId),
   });
 }
 

@@ -63,6 +63,17 @@ function localMidnightToUtc(parts: DateParts, timezone: string): Date {
   return new Date(timestamp);
 }
 
+function getWeekStartParts(timezone: string, now: Date): DateParts {
+  if (!Number.isFinite(now.getTime())) throw new RangeError('A valid current date is required.');
+  const today = getDateParts(now, timezone);
+  const weekday = new Date(Date.UTC(today.year, today.month - 1, today.day)).getUTCDay();
+  return shiftCalendarDate(today, -((weekday + 6) % 7));
+}
+
+function formatDateKey(parts: DateParts): string {
+  return `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+}
+
 export function getProgressDateRange(
   range: ProgressDateRange,
   timezone: string,
@@ -78,4 +89,19 @@ export function getProgressDateRange(
     from: localMidnightToUtc(firstDay, timezone).toISOString(),
     to: now.toISOString(),
   };
+}
+
+export function getProgressCurrentWeekRange(
+  timezone: string,
+  now = new Date(),
+): { from: string; to: string } {
+  const monday = getWeekStartParts(timezone, now);
+  return {
+    from: localMidnightToUtc(monday, timezone).toISOString(),
+    to: now.toISOString(),
+  };
+}
+
+export function getProgressCurrentWeekStartDate(timezone: string, now = new Date()): string {
+  return formatDateKey(getWeekStartParts(timezone, now));
 }

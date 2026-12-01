@@ -3,7 +3,9 @@ jest.mock('@/lib/supabase/client', () => ({ supabase: { from: jest.fn(), rpc: je
 
 import {
   createBodyMeasurement,
+  fetchFitnessGoals,
   fetchBodyMeasurementHistory,
+  getBodyMeasurement,
   getActivityByPeriod,
   getGoalsProgress,
   getPersonalRecords,
@@ -12,6 +14,7 @@ import {
 import { supabase } from '@/lib/supabase/client';
 
 const mockRpc = jest.mocked(supabase!.rpc);
+const mockFrom = jest.mocked(supabase!.from);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -34,6 +37,36 @@ describe('progress service', () => {
       p_unit: 'kg',
       p_measured_at: '2026-11-29T12:00:00.000Z',
     });
+  });
+
+  it('loads one measurement by id through the RLS-protected table query', async () => {
+    const measurement = {
+      id: 'measurement-1',
+      user_id: 'user-1',
+      measurement_type: 'weight',
+      value: 75,
+      unit: 'kg',
+      measured_at: '2026-11-29T12:00:00.000Z',
+      created_at: '2026-11-29T12:00:00.000Z',
+    };
+    const maybeSingle = jest.fn().mockResolvedValue({ data: measurement, error: null });
+    const eq = jest.fn(() => ({ maybeSingle }));
+    const select = jest.fn(() => ({ eq }));
+    mockFrom.mockReturnValue({ select } as never);
+
+    await expect(getBodyMeasurement('measurement-1')).resolves.toEqual(measurement);
+    expect(mockFrom).toHaveBeenCalledWith('body_measurements');
+    expect(eq).toHaveBeenCalledWith('id', 'measurement-1');
+  });
+
+  it('excludes legacy onboarding goals from progress goal lists', async () => {
+    const order = jest.fn().mockResolvedValue({ data: [], error: null });
+    const not = jest.fn(() => ({ order }));
+    const select = jest.fn(() => ({ not }));
+    mockFrom.mockReturnValue({ select } as never);
+
+    await expect(fetchFitnessGoals()).resolves.toEqual([]);
+    expect(not).toHaveBeenCalledWith('goal_type', 'is', null);
   });
 
   it('maps bounded progress summary RPC fields', async () => {

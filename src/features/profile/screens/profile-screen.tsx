@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
 
 import { useProfile, useUpdateProfile } from "@/features/profile/profile-queries";
-import { validateProfileUpdate } from "@/features/profile/profile-validation";
+import { getDeviceTimezone, validateProfileUpdate } from "@/features/profile/profile-validation";
 import { AppButton } from "@/shared/ui/app-button";
 import { AppScreen } from "@/shared/ui/app-screen";
 import { AppText } from "@/shared/ui/app-text";
@@ -15,6 +15,7 @@ export function ProfileScreen() {
   const updateMutation = useUpdateProfile();
   const [displayNameDraft, setDisplayNameDraft] = useState<string | undefined>(undefined);
   const [unitSystemDraft, setUnitSystemDraft] = useState<UnitSystem | undefined>(undefined);
+  const [timezoneDraft, setTimezoneDraft] = useState<string | undefined>(undefined);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -45,16 +46,24 @@ export function ProfileScreen() {
 
   const displayName = displayNameDraft ?? profileQuery.data.display_name ?? "";
   const unitSystem = unitSystemDraft ?? profileQuery.data.unit_system;
+  const timezone = timezoneDraft ?? profileQuery.data.timezone;
 
   const save = () => {
-    const result = validateProfileUpdate(displayName, unitSystem);
+    const result = validateProfileUpdate(displayName, unitSystem, timezone);
     if (!result.value) {
-      setFieldError(result.errors.displayName ?? result.errors.unitSystem ?? "Check your profile details.");
+      setFieldError(result.errors.displayName ?? result.errors.unitSystem ?? result.errors.timezone ?? "Check your profile details.");
       return;
     }
     setFieldError(null);
     setSaved(false);
-    updateMutation.mutate(result.value, { onSuccess: (profile) => { setDisplayNameDraft(profile.display_name ?? ""); setUnitSystemDraft(profile.unit_system); setSaved(true); } });
+    updateMutation.mutate(result.value, {
+      onSuccess: (profile) => {
+        setDisplayNameDraft(profile.display_name ?? "");
+        setUnitSystemDraft(profile.unit_system);
+        setTimezoneDraft(profile.timezone);
+        setSaved(true);
+      },
+    });
   };
 
   return (
@@ -94,6 +103,24 @@ export function ProfileScreen() {
               );
             })}
           </View>
+        </View>
+        <View style={{ gap: spacing.xs }}>
+          <AppText>Workout time zone (IANA)</AppText>
+          <TextInput
+            accessibilityLabel="Workout time zone"
+            value={timezone}
+            onChangeText={(value) => { setTimezoneDraft(value); setSaved(false); }}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="done"
+            testID="profile-timezone"
+            style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing.md }]}
+          />
+          <AppText variant="caption">Used for workout activity and date-based goal progress.</AppText>
+          <AppButton
+            label="Use device time zone"
+            onPress={() => { setTimezoneDraft(getDeviceTimezone()); setSaved(false); }}
+          />
         </View>
         {fieldError ? <AppText accessibilityRole="alert" style={{ color: colors.danger }}>{fieldError}</AppText> : null}
         {updateMutation.error ? <AppText accessibilityRole="alert" style={{ color: colors.danger }}>{updateMutation.error.message}</AppText> : null}

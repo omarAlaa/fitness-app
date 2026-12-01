@@ -27,6 +27,19 @@ type MeasurementDetails = {
   unit: string;
 };
 
+function addTargetPairIssue(
+  target: { targetValue: number | null; targetUnit: string | null },
+  ctx: z.RefinementCtx,
+): void {
+  if ((target.targetValue === null) !== (target.targetUnit === null)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'A target value and unit must both be set or both be empty.',
+      path: [target.targetValue === null ? 'targetUnit' : 'targetValue'],
+    });
+  }
+}
+
 function getMeasurementIssue(value: MeasurementDetails): { field: 'unit' | 'value'; message: string } | null {
   const validPairs: Record<(typeof measurementTypes)[number], readonly string[]> = {
     height: ['cm', 'in'],
@@ -92,6 +105,7 @@ export const createProgressGoalSchema = z.object({
   bodyMeasurementType: z.enum(measurementTypes).nullable().optional(),
   targetDirection: z.enum(['lose', 'gain', 'maintain']).nullable().optional(),
 }).superRefine((goal, ctx) => {
+  addTargetPairIssue(goal, ctx);
   if (goal.targetDate && goal.targetDate < goal.startDate) {
     ctx.addIssue({ code: 'custom', message: 'Target date cannot precede start date.' });
   }
@@ -120,8 +134,11 @@ export const updateProgressGoalSchema = z.object({
   targetDate: z.string().date().nullable(),
   status: z.enum(['active', 'completed', 'paused', 'archived']),
   targetDirection: z.enum(['lose', 'gain', 'maintain']).nullable().optional(),
-}).refine((goal) => !goal.targetDate || goal.targetDate >= goal.startDate, {
-  message: 'Target date cannot precede start date.',
+}).superRefine((goal, ctx) => {
+  addTargetPairIssue(goal, ctx);
+  if (goal.targetDate && goal.targetDate < goal.startDate) {
+    ctx.addIssue({ code: 'custom', message: 'Target date cannot precede start date.', path: ['targetDate'] });
+  }
 });
 
 export const exercisePerformanceSetSchema = z.object({
@@ -161,6 +178,7 @@ export const goalFormSchema = z.object({
   targetDirection: z.enum(['lose', 'gain', 'maintain']).nullable(),
   status: z.enum(['active', 'completed', 'paused', 'archived']),
 }).superRefine((goal, ctx) => {
+  addTargetPairIssue(goal, ctx);
   if (goal.targetDate && goal.targetDate < goal.startDate) {
     ctx.addIssue({ code: 'custom', message: 'Target date cannot precede start date.' });
   }
