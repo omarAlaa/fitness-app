@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { useInfiniteExercises } from '@/features/exercises/exercise-queries';
 import {
@@ -11,14 +11,19 @@ import {
   ProgressErrorState,
   ProgressLoadingState,
 } from '@/features/progress/components/progress-components';
-import { formatDate, formatNumber } from '@/features/progress/progress-format';
 import {
+  formatDate,
+  formatNumber,
+  getCanonicalMeasurementUnit,
+} from '@/features/progress/progress-format';
+import {
+  useAllGoalProgress,
   useFitnessGoalsProgress,
-  useGoalProgress,
   useProgressMutations,
 } from '@/features/progress/progress-queries';
 import type {
   FitnessGoal,
+  GoalProgress,
   GoalStatus,
   GoalType,
   TargetDirection,
@@ -38,11 +43,31 @@ const goalTypes: { value: GoalType; label: string }[] = [
   { value: 'exercise_performance', label: 'Exercise performance' },
 ];
 
+const exerciseGoalMetrics: Record<string, { value: string; label: string }[]> = {
+  weight_reps: [
+    { value: 'kg', label: 'Maximum weight (kg)' },
+    { value: 'reps', label: 'Maximum repetitions' },
+    { value: 'e1rm_kg', label: 'Estimated 1RM (kg)' },
+  ],
+  bodyweight_reps: [{ value: 'reps', label: 'Maximum repetitions' }],
+  timed: [{ value: 'seconds', label: 'Duration (seconds)' }],
+  distance: [{ value: 'meters', label: 'Distance (meters)' }],
+  distance_timed: [
+    { value: 'seconds', label: 'Duration (seconds)' },
+    { value: 'meters', label: 'Distance (meters)' },
+  ],
+};
+
+function getDefaultExerciseGoalMetric(performanceType: string | undefined): string {
+  return exerciseGoalMetrics[performanceType ?? '']?.[0]?.value ?? 'kg';
+}
+
 export function GoalListScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
   const [status, setStatus] = useState<'active' | 'completed'>('active');
   const goals = useFitnessGoalsProgress();
+  const progress = useAllGoalProgress();
   const items = useMemo(
     () => (goals.data ?? []).filter((goal) =>
       status === 'active' ? goal.status === 'active' || goal.status === 'paused' : goal.status === 'completed',
@@ -98,6 +123,9 @@ export function GoalListScreen() {
         renderItem={({ item }) => (
           <GoalCard
             goal={item}
+            progress={progress.data?.find((row) => row.goalId === item.id)}
+            progressLoading={progress.isPending}
+            progressError={progress.isError}
             onPress={() => router.push({
               pathname: '/(app)/progress/goals/[goalId]',
               params: { goalId: item.id },
@@ -125,9 +153,21 @@ export function GoalListScreen() {
   );
 }
 
-function GoalCard({ goal, onPress }: { goal: FitnessGoal; onPress: () => void }) {
+function GoalCard({
+  goal,
+  progress,
+  progressLoading,
+  progressError,
+  onPress,
+}: {
+  goal: FitnessGoal;
+  progress?: GoalProgress;
+  progressLoading: boolean;
+  progressError: boolean;
+  onPress: () => void;
+}) {
   const { colors } = useAppTheme();
-  const progress = useGoalProgress(goal.id);
+  const progressUnit = getGoalProgressUnit(goal);
   return (
     <Pressable
       accessibilityRole="button"
@@ -141,17 +181,18 @@ function GoalCard({ goal, onPress }: { goal: FitnessGoal; onPress: () => void })
         </View>
         <AppText variant="caption">{goal.target_date ? formatDate(goal.target_date) : 'No target date'}</AppText>
       </View>
-      {progress.isPending ? (
+      {progressLoading ? (
         <ProgressLoadingState message="Calculating progress..." />
-      ) : progress.isError ? (
+      ) : progressError ? (
         <AppText accessibilityRole="alert" variant="caption">Progress unavailable</AppText>
-      ) : progress.data ? (
+      ) : progress ? (
         <View style={styles.goalProgress}>
-          <ProgressBar value={progress.data.progressRatio} label={goal.title} />
+          <ProgressBar value={progress.progressRatio} label={goal.title} />
           <AppText variant="caption">
-            {formatNumber(progress.data.currentValue)}
-            {progress.data.targetUnit ? ` / ${formatNumber(progress.data.targetValue ?? 0)} ${progress.data.targetUnit}` : ''}
+            {progress.currentValue === null ? 'No data yet' : formatNumber(progress.currentValue)}
+            {progressUnit ? ` / ${formatNumber(progress.targetValue ?? 0)} ${progressUnit}` : ''}
           </AppText>
+          {progress.overdue ? <AppText accessibilityRole="alert" variant="caption">Overdue</AppText> : null}
         </View>
       ) : null}
     </Pressable>
@@ -163,10 +204,12 @@ export function GoalDetailScreen() {
   const params = useLocalSearchParams<{ goalId?: string | string[] }>();
   const goalId = typeof params.goalId === 'string' ? params.goalId : null;
   const goals = useFitnessGoalsProgress();
-  const progress = useGoalProgress(goalId);
+  const allProgress = useAllGoalProgress();
   const mutations = useProgressMutations();
   const { colors } = useAppTheme();
   const goal = goals.data?.find((item) => item.id === goalId) ?? null;
+  const progress = allProgress.data?.find((item) => item.goalId === goalId);
+  const progressUnit = goal ? getGoalProgressUnit(goal) : null;
 
   const confirmDelete = () => {
     if (!goalId) return;
@@ -189,15 +232,15 @@ export function GoalDetailScreen() {
   if (!goalId) {
     return <AppScreen><ProgressEmptyState title="Goal unavailable" message="Select a goal from the goals list." /></AppScreen>;
   }
-  if (goals.isPending || progress.isPending) {
+  if (goals.isPending || allProgress.isPending) {
     return <AppScreen><ProgressLoadingState message="Loading goal..." /></AppScreen>;
   }
-  if (goals.isError || progress.isError || !goal) {
+  if (goals.isError || allProgress.isError || !goal) {
     return (
       <AppScreen>
         <ProgressErrorState
           message="The goal could not be loaded."
-          onRetry={() => { void goals.refetch(); void progress.refetch(); }}
+          onRetry={() => { void goals.refetch(); void allProgress.refetch(); }}
         />
       </AppScreen>
     );
@@ -211,14 +254,15 @@ export function GoalDetailScreen() {
           <AppText variant="caption">{goal.status}</AppText>
         </View>
 
-        {progress.data ? (
+        {progress ? (
           <View style={[styles.detailCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <ProgressBar value={progress.data.progressRatio} label={goal.title} />
+            <ProgressBar value={progress.progressRatio} label={goal.title} />
             <AppText style={styles.detailProgress}>
-              {formatNumber(progress.data.currentValue)}
-              {progress.data.targetUnit ? ` / ${formatNumber(progress.data.targetValue ?? 0)} ${progress.data.targetUnit}` : ''}
+              {progress.currentValue === null ? 'No data yet' : formatNumber(progress.currentValue)}
+              {progressUnit ? ` / ${formatNumber(progress.targetValue ?? 0)} ${progressUnit}` : ''}
             </AppText>
-            {progress.data.reached ? <AppText>Target reached</AppText> : <AppText variant="caption">Progress is calculated from your records.</AppText>}
+              {progress.overdue ? <AppText accessibilityRole="alert">This goal is overdue.</AppText> : null}
+            {progress.reached ? <AppText>Target reached</AppText> : <AppText variant="caption">Progress is calculated from your records.</AppText>}
           </View>
         ) : null}
 
@@ -244,6 +288,14 @@ export function GoalDetailScreen() {
       </ScrollView>
     </AppScreen>
   );
+}
+
+function getGoalProgressUnit(goal: FitnessGoal): string | null {
+  if (goal.goal_type === 'weight_target') return 'kg';
+  if (goal.goal_type === 'body_measurement_target' && goal.body_measurement_type) {
+    return getCanonicalMeasurementUnit(goal.body_measurement_type as BodyMeasurementType);
+  }
+  return goal.target_unit;
 }
 
 type GoalFormValues = {
@@ -278,6 +330,7 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
   const mutations = useProgressMutations();
   const { colors, radius, spacing } = useAppTheme();
   const goal = goals.data?.find((item) => item.id === goalId) ?? null;
+  const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
   const form = useForm<GoalFormValues>({
     resolver: zodResolver(goalFormSchema),
     defaultValues: {
@@ -314,11 +367,15 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
     });
   }, [form, goal, mode]);
 
-  const goalType = form.watch('goalType');
+  const goalType = useWatch({ control: form.control, name: 'goalType' });
   const exerciseItems = useMemo(
     () => exercises.data?.pages.flatMap((page) => page.items) ?? [],
     [exercises.data?.pages],
   );
+  const selectedExercise = exerciseItems.find(
+    (item) => item.exercise.id === (selectedExerciseId ?? (mode === 'edit' ? goal?.exercise_id : null)),
+  )?.exercise;
+  const metricOptions = exerciseGoalMetrics[selectedExercise?.performance_type ?? ''] ?? [];
 
   const submit = form.handleSubmit(async (values) => {
     if (mode === 'create') {
@@ -333,7 +390,9 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
         bodyMeasurementType: values.goalType === 'body_measurement_target'
           ? values.bodyMeasurementType
           : values.goalType === 'weight_target' ? 'weight' : null,
-        targetDirection: values.goalType === 'weight_target' ? values.targetDirection : null,
+        targetDirection: values.goalType === 'weight_target' || values.goalType === 'body_measurement_target'
+          ? values.targetDirection
+          : null,
       }, { onSuccess: () => router.replace('/(app)/progress/goals' as Href) });
     } else if (goalId) {
       mutations.updateGoal.mutate({
@@ -379,8 +438,17 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
                         if (item.value === 'workout_count') form.setValue('targetUnit', 'workouts');
                         if (item.value === 'weekly_training_days') form.setValue('targetUnit', 'days_per_week');
                         if (item.value === 'weight_target') form.setValue('targetUnit', 'kg');
-                        if (item.value === 'body_measurement_target') form.setValue('targetUnit', 'cm');
+                        if (item.value === 'body_measurement_target') {
+                          const measurementType = form.getValues('bodyMeasurementType') ?? 'weight';
+                          form.setValue('bodyMeasurementType', measurementType);
+                          form.setValue('targetUnit', getCanonicalMeasurementUnit(measurementType));
+                          form.setValue('targetDirection', null);
+                        }
                         if (item.value === 'exercise_performance') form.setValue('targetUnit', 'kg');
+                        if (item.value !== 'exercise_performance') {
+                          setSelectedExerciseId(null);
+                          form.setValue('exerciseId', null);
+                        }
                       }}
                       style={[
                         styles.goalType,
@@ -438,13 +506,13 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
           )}
         />
 
-        {goalType === 'weight_target' ? (
+        {goalType === 'weight_target' || goalType === 'body_measurement_target' ? (
           <Controller
             control={form.control}
             name="targetDirection"
             render={({ field }) => (
               <View style={styles.formField}>
-                <AppText>Target direction</AppText>
+                <AppText>{goalType === 'weight_target' ? 'Weight direction' : 'Measurement direction'}</AppText>
                 <View style={styles.statusRow}>
                   {(['lose', 'gain', 'maintain'] as const).map((item) => (
                     <Pressable
@@ -460,7 +528,9 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
                         },
                       ]}
                     >
-                      <AppText style={{ color: field.value === item ? colors.onPrimary : colors.text, fontWeight: '700' }}>{item}</AppText>
+                      <AppText style={{ color: field.value === item ? colors.onPrimary : colors.text, fontWeight: '700' }}>
+                        {item === 'lose' ? 'Decrease' : item === 'gain' ? 'Increase' : 'Maintain'}
+                      </AppText>
                     </Pressable>
                   ))}
                 </View>
@@ -482,7 +552,10 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
                       key={item}
                       accessibilityRole="radio"
                       accessibilityState={{ checked: field.value === item }}
-                      onPress={() => field.onChange(item)}
+                      onPress={() => {
+                        field.onChange(item);
+                        form.setValue('targetUnit', getCanonicalMeasurementUnit(item));
+                      }}
                       style={[
                         styles.statusFilter,
                         {
@@ -507,7 +580,9 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
             render={({ field }) => (
               <View style={styles.formField}>
                 <AppText>Exercise</AppText>
-                {exercises.isPending ? (
+                {mode === 'edit' ? (
+                  <AppText>{selectedExercise?.name ?? goal?.exercise_slug_snapshot ?? 'Exercise no longer in catalog'}</AppText>
+                ) : exercises.isPending ? (
                   <ProgressLoadingState message="Loading exercises..." />
                 ) : exercises.isError ? (
                   <ProgressErrorState message="Exercises could not be loaded." onRetry={() => void exercises.refetch()} />
@@ -518,7 +593,11 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
                         key={item.exercise.id}
                         accessibilityRole="radio"
                         accessibilityState={{ checked: field.value === item.exercise.id }}
-                        onPress={() => field.onChange(item.exercise.id)}
+                        onPress={() => {
+                          field.onChange(item.exercise.id);
+                          setSelectedExerciseId(item.exercise.id);
+                          form.setValue('targetUnit', getDefaultExerciseGoalMetric(item.exercise.performance_type));
+                        }}
                         style={[
                           styles.exerciseChip,
                           {
@@ -534,6 +613,39 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
                     ))}
                   </ScrollView>
                 )}
+              </View>
+            )}
+          />
+        ) : null}
+
+        {goalType === 'exercise_performance' && selectedExercise ? (
+          <Controller
+            control={form.control}
+            name="targetUnit"
+            render={({ field }) => (
+              <View style={styles.formField}>
+                <AppText>Performance metric</AppText>
+                <View style={styles.statusRow}>
+                  {metricOptions.map((item) => (
+                    <Pressable
+                      key={item.value}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: field.value === item.value }}
+                      onPress={() => field.onChange(item.value)}
+                      style={[
+                        styles.statusFilter,
+                        {
+                          backgroundColor: field.value === item.value ? colors.primary : colors.surface,
+                          borderColor: field.value === item.value ? colors.primary : colors.border,
+                        },
+                      ]}
+                    >
+                      <AppText style={{ color: field.value === item.value ? colors.onPrimary : colors.text, fontWeight: '700' }}>
+                        {item.label}
+                      </AppText>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
             )}
           />

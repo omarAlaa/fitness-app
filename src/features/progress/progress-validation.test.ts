@@ -2,6 +2,7 @@ import {
   createBodyMeasurementSchema,
   createProgressGoalSchema,
   exercisePerformanceSetSchema,
+  measurementFormSchema,
 } from '@/features/progress/progress-validation';
 
 describe('progress validation', () => {
@@ -31,6 +32,15 @@ describe('progress validation', () => {
     }).success).toBe(false);
   });
 
+  it('rejects impossible values in the measurement form before saving', () => {
+    expect(measurementFormSchema.safeParse({
+      measurementType: 'weight',
+      value: 10,
+      unit: 'kg',
+      measuredAt: '2026-11-29',
+    }).success).toBe(false);
+  });
+
   it('requires an exercise for exercise performance goals', () => {
     expect(createProgressGoalSchema.safeParse({
       goalType: 'exercise_performance',
@@ -40,6 +50,21 @@ describe('progress validation', () => {
       startDate: '2026-01-01',
       targetDate: '2026-12-31',
     }).success).toBe(false);
+  });
+
+  it('requires explicit direction for body measurement goals', () => {
+    const goal = {
+      goalType: 'body_measurement_target' as const,
+      title: 'Reduce waist',
+      targetValue: 80,
+      targetUnit: 'cm',
+      startDate: '2026-01-01',
+      targetDate: null,
+      bodyMeasurementType: 'waist' as const,
+      targetDirection: null,
+    };
+    expect(createProgressGoalSchema.safeParse(goal).success).toBe(false);
+    expect(createProgressGoalSchema.safeParse({ ...goal, targetDirection: 'lose' }).success).toBe(true);
   });
 
   it('validates exercise performance set ranges', () => {

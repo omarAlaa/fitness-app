@@ -1,9 +1,14 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 
-import { useInfiniteCompletedWorkoutSessions, useWorkoutSession } from '@/features/workouts/workout-session-queries';
-import type { WorkoutSessionDetail, WorkoutSessionHistoryItem } from '@/features/workouts/workout-session-types';
+import {
+  useClearCompletedWorkoutSet,
+  useCorrectCompletedWorkoutSet,
+  useInfiniteCompletedWorkoutSessions,
+  useWorkoutSession,
+} from '@/features/workouts/workout-session-queries';
+import type { SetLog, WorkoutSessionDetail, WorkoutSessionHistoryItem } from '@/features/workouts/workout-session-types';
 import { formatDuration, getWorkoutSummaryMetrics, readExerciseSnapshot } from '@/features/workouts/workout-session-ui-utils';
 import { useAppTheme } from '@/shared/theme/theme-provider';
 import { AppButton } from '@/shared/ui/app-button';
@@ -17,6 +22,10 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   card: { padding: 16, borderWidth: 1, borderRadius: 14, gap: 8 },
+  modal: { flex: 1, justifyContent: 'center', padding: 20 },
+  modalCard: { maxHeight: '90%', padding: 20, borderRadius: 18, gap: 12 },
+  field: { gap: 5 },
+  input: { minHeight: 46, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 16 },
   stat: { flex: 1, minWidth: 120, padding: 12, borderWidth: 1, borderRadius: 12, gap: 4 },
   error: { color: '#B42318' },
 });
@@ -171,11 +180,15 @@ function WorkoutSessionDetailScreen({ mode }: { mode: 'summary' | 'history' }) {
 function SessionSummary({ session, mode }: { session: WorkoutSessionDetail; mode: 'summary' | 'history' }) {
   const router = useRouter();
   const { colors } = useAppTheme();
+  const [editingSet, setEditingSet] = useState<{ set: SetLog; performanceType: WorkoutSessionDetail['session_exercises'][number]['performance_type'] } | null>(null);
+  const correctSet = useCorrectCompletedWorkoutSet();
+  const clearSet = useClearCompletedWorkoutSet();
   const metrics = getWorkoutSummaryMetrics(session);
   const title = mode === 'summary' ? 'Workout complete' : session.workout_day_name_snapshot;
   const date = new Date(session.completed_at ?? session.started_at).toLocaleString();
 
   return (
+    <View style={{ flex:  1 }}>
     <FlatList
       data={session.session_exercises}
       keyExtractor={(exercise) => exercise.id}
@@ -214,14 +227,42 @@ function SessionSummary({ session, mode }: { session: WorkoutSessionDetail; mode
             <AppText variant="caption">{formatDetailPrescription(item)}</AppText>
             {item.prescription_notes ? <AppText>{item.prescription_notes}</AppText> : null}
             {item.set_logs.map((set) => (
-              <View key={set.id} style={[styles.row, { alignItems: 'flex-start' }]}>
-                <AppText style={{ width: 52, fontWeight: '700' }}>Set {set.set_number}</AppText>
-                <AppText style={{ flex: 1 }}>
-                  {set.actual_reps === null ? '—' : `${set.actual_reps} reps`}
-                  {set.actual_weight_kg === null ? '' : ` · ${set.actual_weight_kg} kg`}
-                  {set.rpe === null ? '' : ` · RPE ${set.rpe}`}
-                  {set.is_completed ? ' · Completed' : ' · Not completed'}
-                </AppText>
+              <View key={set.id} style={styles.section}>
+                <View style={[styles.row, { alignItems: 'flex-start' }]}>
+                  <AppText style={{ width: 52, fontWeight: '700' }}>Set {set.set_number}</AppText>
+                  <AppText style={{ flex: 1 }}>
+                    {set.actual_reps === null ? '' : `${set.actual_reps} reps`}
+                    {set.actual_weight_kg === null ? '' : ` · ${set.actual_weight_kg} kg`}
+                    {set.actual_duration_seconds === null ? '' : ` · ${formatDuration(set.actual_duration_seconds)}`}
+                    {set.actual_distance_meters === null ? '' : ` · ${formatVolume(set.actual_distance_meters)} m`}
+                    {set.rpe === null ? '' : ` · RPE ${set.rpe}`}
+                    {set.is_completed ? ' · Completed' : ' · Not completed'}
+                  </AppText>
+                </View>
+                {mode === 'history' ? (
+                  <View style={styles.actions}>
+                    <AppButton label="Correct set" onPress={() => setEditingSet({ set, performanceType: item.performance_type })} />
+                    {hasSetData(set) ? (
+                      <AppButton
+                        label="Clear set data"
+                        disabled={clearSet.isPending}
+                        onPress={() => Alert.alert(
+                          'Clear set data?',
+                          'This removes the recorded performance from this set and recalculates progress records.',
+                          [
+                            { text: 'Cancel', style: 'cancel' },
+                            {
+                              text: 'Clear',
+                              style: 'destructive',
+                              onPress: () => void clearSet.mutateAsync(set.id)
+                                .catch((error: unknown) => Alert.alert('Could not clear set data', error instanceof Error ? error.message : 'The request failed. Try again.')),
+                            },
+                          ],
+                        )}
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
             ))}
             {item.set_logs.some((set) => set.notes) ? (
@@ -242,7 +283,176 @@ function SessionSummary({ session, mode }: { session: WorkoutSessionDetail; mode
         </View>
       }
     />
+    {editingSet ? (
+      <CompletedSetEditor
+        key={editingSet.set.id}
+        set={editingSet.set}
+        performanceType={editingSet.performanceType}
+        isSaving={correctSet.isPending}
+        onClose={() => setEditingSet(null)}
+        onSave={async (input) => {
+          await correctSet.mutateAsync(input);
+          setEditingSet(null);
+        }}
+      />
+    ) : null}
+    </View>
   );
+}
+
+function hasSetData(set: SetLog): boolean {
+  return set.is_completed
+    || set.actual_reps !== null
+    || set.actual_weight_kg !== null
+    || set.actual_duration_seconds !== null
+    || set.actual_distance_meters !== null
+    || set.rpe !== null
+    || set.notes !== null;
+}
+
+function CompletedSetEditor({
+  set,
+  performanceType,
+  isSaving,
+  onClose,
+  onSave,
+}: {
+  set: SetLog;
+  performanceType: WorkoutSessionDetail['session_exercises'][number]['performance_type'];
+  isSaving: boolean;
+  onClose: () => void;
+  onSave: (input: {
+    setLogId: string;
+    actualReps: number | null;
+    actualWeightKg: number | null;
+    actualDurationSeconds: number | null;
+    actualDistanceMeters: number | null;
+    rpe: number | null;
+    notes: string | null;
+    isCompleted: boolean;
+  }) => Promise<void>;
+}) {
+  const { colors } = useAppTheme();
+  const [reps, setReps] = useState(set.actual_reps === null ? '' : String(set.actual_reps));
+  const [weight, setWeight] = useState(set.actual_weight_kg === null ? '' : String(set.actual_weight_kg));
+  const [duration, setDuration] = useState(set.actual_duration_seconds === null ? '' : String(set.actual_duration_seconds));
+  const [distance, setDistance] = useState(set.actual_distance_meters === null ? '' : String(set.actual_distance_meters));
+  const [rpe, setRpe] = useState(set.rpe === null ? '' : String(set.rpe));
+  const [notes, setNotes] = useState(set.notes ?? '');
+  const [isCompleted, setIsCompleted] = useState(set.is_completed);
+  const [error, setError] = useState('');
+  const usesReps = performanceType === 'weight_reps' || performanceType === 'bodyweight_reps';
+  const usesWeight = performanceType === 'weight_reps';
+  const usesDuration = performanceType === 'timed' || performanceType === 'distance_timed';
+  const usesDistance = performanceType === 'distance' || performanceType === 'distance_timed';
+
+  const save = async () => {
+    const parsedReps = parseHistoryNumber(reps, true);
+    const parsedWeight = parseHistoryNumber(weight, false);
+    const parsedDuration = parseHistoryNumber(duration, true);
+    const parsedDistance = parseHistoryNumber(distance, false);
+    const parsedRpe = parseHistoryNumber(rpe, false);
+    if (
+      parsedReps.error
+      || parsedWeight.error
+      || parsedDuration.error
+      || parsedDistance.error
+      || parsedRpe.error
+      || (parsedRpe.value !== null && (parsedRpe.value < 1 || parsedRpe.value > 10))
+    ) {
+      setError('Enter valid non-negative set values and an RPE from 1 to 10.');
+      return;
+    }
+    if (isCompleted && usesReps && parsedReps.value === null) {
+      setError('Enter repetitions before completing this set.');
+      return;
+    }
+    if (isCompleted && usesDuration && parsedDuration.value === null) {
+      setError('Enter duration before completing this set.');
+      return;
+    }
+    if (isCompleted && usesDistance && parsedDistance.value === null) {
+      setError('Enter distance before completing this set.');
+      return;
+    }
+    try {
+      setError('');
+      await onSave({
+        setLogId: set.id,
+        actualReps: usesReps ? parsedReps.value : null,
+        actualWeightKg: usesWeight ? parsedWeight.value : null,
+        actualDurationSeconds: usesDuration ? parsedDuration.value : null,
+        actualDistanceMeters: usesDistance ? parsedDistance.value : null,
+        rpe: parsedRpe.value,
+        notes: notes.trim() || null,
+        isCompleted,
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save this set correction.');
+    }
+  };
+
+  return (
+    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+      <View style={[styles.modal, { backgroundColor: 'rgba(0,0,0,0.5)' }]}>
+        <View style={[styles.modalCard, { backgroundColor: colors.background }]}>
+          <AppText variant="title">Correct set {set.set_number}</AppText>
+          {usesReps ? <HistoryField label="Repetitions" value={reps} onChangeText={setReps} keyboardType="number-pad" /> : null}
+          {usesWeight ? <HistoryField label="Weight (kg)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" /> : null}
+          {usesDuration ? <HistoryField label="Duration (seconds)" value={duration} onChangeText={setDuration} keyboardType="number-pad" /> : null}
+          {usesDistance ? <HistoryField label="Distance (meters)" value={distance} onChangeText={setDistance} keyboardType="decimal-pad" /> : null}
+          <HistoryField label="RPE (optional)" value={rpe} onChangeText={setRpe} keyboardType="decimal-pad" />
+          <HistoryField label="Set notes (optional)" value={notes} onChangeText={setNotes} />
+          <AppButton
+            label={isCompleted ? 'Mark as incomplete' : 'Mark as completed'}
+            disabled={isSaving}
+            onPress={() => setIsCompleted((current) => !current)}
+          />
+          {error ? <AppText accessibilityRole="alert" style={styles.error}>{error}</AppText> : null}
+          <View style={styles.actions}>
+            <AppButton label="Save correction" disabled={isSaving} onPress={() => void save()} />
+            <AppButton label="Cancel" disabled={isSaving} onPress={onClose} />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function HistoryField({
+  label,
+  value,
+  onChangeText,
+  keyboardType = 'default',
+}: {
+  label: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  keyboardType?: 'default' | 'number-pad' | 'decimal-pad';
+}) {
+  const { colors, radius } = useAppTheme();
+  return (
+    <View style={styles.field}>
+      <AppText>{label}</AppText>
+      <TextInput
+        accessibilityLabel={label}
+        value={value}
+        onChangeText={onChangeText}
+        keyboardType={keyboardType}
+        style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.sm }]}
+      />
+    </View>
+  );
+}
+
+function parseHistoryNumber(input: string, integer: boolean): { value: number | null; error: boolean } {
+  const value = input.trim();
+  if (!value) return { value: null, error: false };
+  const number = Number(value);
+  return {
+    value: Number.isFinite(number) ? number : null,
+    error: !Number.isFinite(number) || number < 0 || (integer && !Number.isInteger(number)),
+  };
 }
 
 function Metric({ label, value }: { label: string; value: string }) {

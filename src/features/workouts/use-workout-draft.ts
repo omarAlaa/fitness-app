@@ -2,6 +2,20 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 
 import { loadWorkoutDraft, removeWorkoutDraft, saveWorkoutDraft } from '@/features/workouts/workout-draft-storage';
 
+function mergeRestoredValue<T>(initialValue: T, storedValue: T): T {
+  if (
+    typeof initialValue === 'object'
+    && initialValue !== null
+    && !Array.isArray(initialValue)
+    && typeof storedValue === 'object'
+    && storedValue !== null
+    && !Array.isArray(storedValue)
+  ) {
+    return Object.assign({}, initialValue, storedValue) as T;
+  }
+  return storedValue;
+}
+
 export function useWorkoutDraft<T>(key: string, initialValue: T, enabled = true) {
   const [value, setValue] = useState<T>(initialValue);
   const valueRef = useRef(value);
@@ -20,7 +34,9 @@ export function useWorkoutDraft<T>(key: string, initialValue: T, enabled = true)
     cleared.current = false;
     void loadWorkoutDraft<T>(key).then((draft) => {
       if (generation.current !== currentGeneration) return;
-      const restoredValue = draft ?? JSON.parse(initialJson) as T;
+      const restoredValue = draft === null
+        ? JSON.parse(initialJson) as T
+        : mergeRestoredValue(JSON.parse(initialJson) as T, draft);
       valueRef.current = restoredValue;
       setValue(restoredValue);
       setLoadedKey(key);

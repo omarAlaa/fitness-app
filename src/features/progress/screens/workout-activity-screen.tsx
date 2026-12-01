@@ -10,7 +10,8 @@ import {
   ProgressLoadingState,
   ProgressSectionHeader,
 } from '@/features/progress/components/progress-components';
-import { formatDuration, formatNumber } from '@/features/progress/progress-format';
+import { formatDuration, formatNumber, formatPeriodStart } from '@/features/progress/progress-format';
+import { getProgressDateRange, type ProgressDateRange } from '@/features/progress/progress-date-utils';
 import { useActivityByPeriod, useProgressSummary } from '@/features/progress/progress-queries';
 import { useAppTheme } from '@/shared/theme/theme-provider';
 import { AppScreen } from '@/shared/ui/app-screen';
@@ -21,14 +22,8 @@ export function WorkoutActivityScreen() {
   const profile = useProfile();
   const timezone = profile.data?.timezone ?? 'UTC';
   const [period, setPeriod] = useState<'week' | 'month'>('week');
-  const [range, setRange] = useState<'30d' | '90d' | 'all'>('90d');
-  const rangeDates = useMemo(() => {
-    if (range === 'all') return { from: null, to: null };
-    const end = new Date();
-    const start = new Date(end);
-    start.setDate(start.getDate() - Number(range.replace('d', '')));
-    return { from: start.toISOString(), to: end.toISOString() };
-  }, [range]);
+  const [range, setRange] = useState<Exclude<ProgressDateRange, '7d'>>('90d');
+  const rangeDates = useMemo(() => getProgressDateRange(range, timezone), [range, timezone]);
   const summary = useProgressSummary(timezone, rangeDates.from, rangeDates.to);
   const activity = useActivityByPeriod(period, timezone, rangeDates.from, rangeDates.to);
 
@@ -127,7 +122,7 @@ export function WorkoutActivityScreen() {
           ) : activity.data && activity.data.length > 0 ? (
             <LineChart
               values={activity.data.map((item) => item.durationSeconds / 60)}
-              labels={activity.data.map((item) => new Date(item.periodStart).toLocaleDateString())}
+              labels={activity.data.map((item) => formatPeriodStart(item.periodStart))}
               label="Workout duration trend"
               formatter={(value) => `${formatNumber(value)} min`}
             />

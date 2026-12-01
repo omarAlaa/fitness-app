@@ -18,15 +18,39 @@ export const finishWorkoutSessionSchema = z.object({
 export const logWorkoutSetSchema = z.object({
   sessionExerciseId: z.string().uuid(),
   setNumber: z.number().int().min(1).max(100),
+  performanceType: z.enum(['weight_reps', 'bodyweight_reps', 'timed', 'distance', 'distance_timed']),
   actualReps: z.number().int().min(0).max(1000).nullable(),
   actualWeightKg: z.number().min(0).max(2000).nullable(),
+  actualDurationSeconds: z.number().int().min(0).max(86400).nullable(),
+  actualDistanceMeters: z.number().min(0).max(1000000).nullable(),
   rpe: z.number().min(1).max(10).nullable(),
   notes: optionalNotes,
   isCompleted: z.boolean(),
-}).refine((set) => !set.isCompleted || set.actualReps !== null, {
-  error: 'Enter repetitions before completing a set.',
-  path: ['actualReps'],
+}).superRefine((set, ctx) => {
+  if (!set.isCompleted) return;
+  if (['weight_reps', 'bodyweight_reps'].includes(set.performanceType) && set.actualReps === null) {
+    ctx.addIssue({ code: 'custom', message: 'Enter repetitions before completing a set.', path: ['actualReps'] });
+  }
+  if (['timed', 'distance_timed'].includes(set.performanceType) && set.actualDurationSeconds === null) {
+    ctx.addIssue({ code: 'custom', message: 'Enter duration before completing a set.', path: ['actualDurationSeconds'] });
+  }
+  if (['distance', 'distance_timed'].includes(set.performanceType) && set.actualDistanceMeters === null) {
+    ctx.addIssue({ code: 'custom', message: 'Enter distance before completing a set.', path: ['actualDistanceMeters'] });
+  }
 });
+
+export const correctCompletedWorkoutSetSchema = z.object({
+  setLogId: z.string().uuid(),
+  actualReps: z.number().int().min(0).max(1000).nullable(),
+  actualWeightKg: z.number().min(0).max(2000).nullable(),
+  actualDurationSeconds: z.number().int().min(0).max(86400).nullable(),
+  actualDistanceMeters: z.number().min(0).max(1000000).nullable(),
+  rpe: z.number().min(1).max(10).nullable(),
+  notes: optionalNotes,
+  isCompleted: z.boolean(),
+});
+
+export const clearCompletedWorkoutSetSchema = z.string().uuid();
 
 export const replaceSessionExerciseSchema = z.object({
   sessionExerciseId: z.string().uuid(),

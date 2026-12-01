@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 import {
   logWorkoutSetSchema,
+  correctCompletedWorkoutSetSchema,
+  clearCompletedWorkoutSetSchema,
   reorderSessionExercisesSchema,
   replaceSessionExerciseSchema,
   finishWorkoutSessionSchema,
@@ -13,6 +15,7 @@ import {
 } from '@/features/workouts/workout-session-validation';
 import type {
   LogWorkoutSetInput,
+  CorrectCompletedWorkoutSetInput,
   SessionHistoryPage,
   SessionSetHistory,
   StartWorkoutSessionInput,
@@ -258,17 +261,41 @@ export async function reorderSessionExercises(sessionId: string, sessionExercise
 
 export async function logWorkoutSet(input: LogWorkoutSetInput): Promise<string> {
   const parsed = parseInput(logWorkoutSetSchema, input);
-  const { data, error } = await getClient().rpc('log_workout_set', {
+  const { data, error } = await getClient().rpc('log_exercise_performance_set', {
     p_session_exercise_id: parsed.sessionExerciseId,
     p_set_number: parsed.setNumber,
     p_actual_reps: parsed.actualReps,
     p_actual_weight_kg: parsed.actualWeightKg,
+    p_actual_duration_seconds: parsed.actualDurationSeconds,
+    p_actual_distance_meters: parsed.actualDistanceMeters,
     p_rpe: parsed.rpe,
     p_notes: parsed.notes ?? null,
     p_is_completed: parsed.isCompleted,
   });
   if (error) throwSafeError(error);
   return data;
+}
+
+export async function correctCompletedWorkoutSet(input: CorrectCompletedWorkoutSetInput): Promise<string> {
+  const parsed = parseInput(correctCompletedWorkoutSetSchema, input);
+  const { data, error } = await getClient().rpc('correct_completed_workout_set', {
+    p_set_log_id: parsed.setLogId,
+    p_actual_reps: parsed.actualReps,
+    p_actual_weight_kg: parsed.actualWeightKg,
+    p_actual_duration_seconds: parsed.actualDurationSeconds,
+    p_actual_distance_meters: parsed.actualDistanceMeters,
+    p_rpe: parsed.rpe,
+    p_notes: parsed.notes ?? null,
+    p_is_completed: parsed.isCompleted,
+  });
+  if (error) throwSafeError(error);
+  return data;
+}
+
+export async function clearCompletedWorkoutSet(setLogId: string): Promise<void> {
+  const parsed = parseInput(clearCompletedWorkoutSetSchema, setLogId);
+  const { error } = await getClient().rpc('clear_completed_workout_set', { p_set_log_id: parsed });
+  if (error) throwSafeError(error);
 }
 
 export async function startRestTimer(sessionId: string, durationSeconds: number): Promise<void> {

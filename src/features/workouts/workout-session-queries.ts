@@ -2,7 +2,10 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 
 import { useAuth } from '@/features/auth/auth-provider';
 import * as service from '@/features/workouts/workout-session-service';
-import type { LogWorkoutSetInput } from '@/features/workouts/workout-session-types';
+import type {
+  CorrectCompletedWorkoutSetInput,
+  LogWorkoutSetInput,
+} from '@/features/workouts/workout-session-types';
 
 export const workoutSessionQueryKeys = {
   all: ['workout-sessions'] as const,
@@ -28,7 +31,7 @@ function useInvalidateWorkoutSessions() {
   const queryClient = useQueryClient();
   return async (
     userId: string,
-    options: { activeOnly?: boolean; includeHistory?: boolean } = {},
+    options: { activeOnly?: boolean; includeHistory?: boolean; includeProgress?: boolean } = {},
   ) => {
     const invalidations = [
       queryClient.invalidateQueries({ queryKey: workoutSessionQueryKeys.active(userId) }),
@@ -42,6 +45,9 @@ function useInvalidateWorkoutSessions() {
       invalidations.push(
         queryClient.invalidateQueries({ queryKey: workoutSessionQueryKeys.histories(userId) }),
       );
+    }
+    if (options.includeProgress) {
+      invalidations.push(queryClient.invalidateQueries({ queryKey: ['progress'] }));
     }
     await Promise.all(invalidations);
   };
@@ -161,7 +167,7 @@ export function useFinishWorkoutSession() {
     ...workoutMutationNetworkOptions,
     mutationFn: service.finishWorkoutSession,
     onSuccess: async () => {
-      if (user) await invalidate(user.id, { includeHistory: true });
+      if (user) await invalidate(user.id, { includeHistory: true, includeProgress: true });
     },
   });
 }
@@ -174,7 +180,7 @@ export function useFinishWorkoutSessionWithNotes() {
     mutationFn: ({ sessionId, notes }: { sessionId: string; notes: string }) =>
       service.finishWorkoutSessionWithNotes(sessionId, notes),
     onSuccess: async () => {
-      if (user) await invalidate(user.id, { includeHistory: true });
+      if (user) await invalidate(user.id, { includeHistory: true, includeProgress: true });
     },
   });
 }
@@ -239,6 +245,30 @@ export function useLogWorkoutSet() {
     mutationFn: (input: LogWorkoutSetInput) => service.logWorkoutSet(input),
     onSuccess: async () => {
       if (user) await invalidate(user.id);
+    },
+  });
+}
+
+export function useCorrectCompletedWorkoutSet() {
+  const { user } = useAuth();
+  const invalidate = useInvalidateWorkoutSessions();
+  return useMutation({
+    ...workoutMutationNetworkOptions,
+    mutationFn: (input: CorrectCompletedWorkoutSetInput) => service.correctCompletedWorkoutSet(input),
+    onSuccess: async () => {
+      if (user) await invalidate(user.id, { includeHistory: true, includeProgress: true });
+    },
+  });
+}
+
+export function useClearCompletedWorkoutSet() {
+  const { user } = useAuth();
+  const invalidate = useInvalidateWorkoutSessions();
+  return useMutation({
+    ...workoutMutationNetworkOptions,
+    mutationFn: service.clearCompletedWorkoutSet,
+    onSuccess: async () => {
+      if (user) await invalidate(user.id, { includeHistory: true, includeProgress: true });
     },
   });
 }

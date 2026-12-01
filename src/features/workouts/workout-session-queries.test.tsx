@@ -4,6 +4,8 @@ import { act, renderHook } from '@testing-library/react-native';
 
 import * as service from '@/features/workouts/workout-session-service';
 import {
+  useClearCompletedWorkoutSet,
+  useCorrectCompletedWorkoutSet,
   useFinishWorkoutSessionWithNotes,
   useLogWorkoutSet,
   useStartWorkoutSession,
@@ -16,6 +18,8 @@ jest.mock('@/features/auth/auth-provider', () => ({
 
 jest.mock('@/features/workouts/workout-session-service', () => ({
   cancelWorkoutSession: jest.fn(),
+  clearCompletedWorkoutSet: jest.fn(),
+  correctCompletedWorkoutSet: jest.fn(),
   fetchActiveWorkoutSession: jest.fn(),
   fetchCompletedWorkoutSessions: jest.fn(),
   fetchSessionSetHistory: jest.fn(),
@@ -67,6 +71,8 @@ beforeEach(() => {
   jest.mocked(service.startWorkoutSession).mockResolvedValue('session-1');
   jest.mocked(service.logWorkoutSet).mockResolvedValue('set-1');
   jest.mocked(service.finishWorkoutSessionWithNotes).mockResolvedValue(undefined);
+  jest.mocked(service.correctCompletedWorkoutSet).mockResolvedValue('set-1');
+  jest.mocked(service.clearCompletedWorkoutSet).mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -97,8 +103,11 @@ it('invalidates active session details after set logging but leaves completed hi
     await hook.result.current.mutateAsync({
       sessionExerciseId: 'exercise-1',
       setNumber: 1,
+      performanceType: 'weight_reps',
       actualReps: 10,
       actualWeightKg: 20,
+      actualDurationSeconds: null,
+      actualDistanceMeters: null,
       rpe: null,
       notes: null,
       isCompleted: true,
@@ -111,7 +120,32 @@ it('invalidates active session details after set logging but leaves completed hi
   expect(client.invalidateQueries).toHaveBeenNthCalledWith(2, { queryKey: workoutSessionQueryKeys.details('user-1') });
 });
 
-it('invalidates completed history after finishing a workout', async () => {
+it('invalidates workout history and progress after correcting or clearing completed set data', async () => {
+  const client = createQueryClient();
+  watchInvalidations(client);
+  const correct = await renderHook(() => useCorrectCompletedWorkoutSet(), { wrapper: createWrapper(client) });
+  const clear = await renderHook(() => useClearCompletedWorkoutSet(), { wrapper: createWrapper(client) });
+
+  await act(async () => {
+    await correct.result.current.mutateAsync({
+      setLogId: 'set-1',
+      actualReps: 8,
+      actualWeightKg: 20,
+      actualDurationSeconds: null,
+      actualDistanceMeters: null,
+      rpe: null,
+      notes: null,
+      isCompleted: true,
+    });
+    await clear.result.current.mutateAsync('set-1');
+  });
+
+  expect(client.invalidateQueries).toHaveBeenCalledWith({ queryKey: workoutSessionQueryKeys.histories('user-1') });
+  expect(client.invalidateQueries).toHaveBeenCalledWith({ queryKey: workoutSessionQueryKeys.details('user-1') });
+  expect(client.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['progress'] });
+});
+
+it('invalidates completed history and progress after finishing a workout', async () => {
   const client = createQueryClient();
   const keys = watchInvalidations(client);
   const hook = await renderHook(() => useFinishWorkoutSessionWithNotes(), { wrapper: createWrapper(client) });
@@ -121,8 +155,9 @@ it('invalidates completed history after finishing a workout', async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
-  expect(client.invalidateQueries).toHaveBeenCalledTimes(3);
+  expect(client.invalidateQueries).toHaveBeenCalledTimes(4);
   expect(client.invalidateQueries).toHaveBeenNthCalledWith(1, { queryKey: keys.active });
   expect(client.invalidateQueries).toHaveBeenNthCalledWith(2, { queryKey: workoutSessionQueryKeys.details('user-1') });
   expect(client.invalidateQueries).toHaveBeenNthCalledWith(3, { queryKey: workoutSessionQueryKeys.histories('user-1') });
+  expect(client.invalidateQueries).toHaveBeenNthCalledWith(4, { queryKey: ['progress'] });
 });

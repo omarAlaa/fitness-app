@@ -21,12 +21,13 @@ export const goalTypes = [
 
 const uuid = z.string().uuid();
 
-export const createBodyMeasurementSchema = z.object({
-  measurementType: z.enum(measurementTypes),
-  value: z.number().positive(),
-  unit: z.string().trim().min(1).max(10),
-  measuredAt: z.string().datetime().nullable().optional(),
-}).superRefine((value, ctx) => {
+type MeasurementDetails = {
+  measurementType: (typeof measurementTypes)[number];
+  value: number;
+  unit: string;
+};
+
+function getMeasurementIssue(value: MeasurementDetails): { field: 'unit' | 'value'; message: string } | null {
   const validPairs: Record<(typeof measurementTypes)[number], readonly string[]> = {
     height: ['cm', 'in'],
     weight: ['kg', 'lb'],
@@ -38,29 +39,40 @@ export const createBodyMeasurementSchema = z.object({
     thighs: ['cm', 'in'],
   };
   if (!validPairs[value.measurementType].includes(value.unit)) {
-    ctx.addIssue({ code: 'custom', message: 'The unit is invalid for this measurement.' });
+    return { field: 'unit', message: 'The unit is invalid for this measurement.' };
   }
   if (value.measurementType === 'height') {
     const valid = value.unit === 'cm'
       ? value.value >= 60 && value.value <= 250
       : value.value >= 23.62 && value.value <= 98.43;
-    if (!valid) ctx.addIssue({ code: 'custom', message: 'Height is outside the supported range.' });
+    if (!valid) return { field: 'value', message: 'Height is outside the supported range.' };
   }
   if (value.measurementType === 'weight') {
     const valid = value.unit === 'kg'
       ? value.value >= 20 && value.value <= 500
       : value.value >= 44.09 && value.value <= 1102.31;
-    if (!valid) ctx.addIssue({ code: 'custom', message: 'Weight is outside the supported range.' });
+    if (!valid) return { field: 'value', message: 'Weight is outside the supported range.' };
   }
   if (value.measurementType === 'body_fat' && (value.value < 1 || value.value > 75)) {
-    ctx.addIssue({ code: 'custom', message: 'Body fat percentage must be from 1 to 75.' });
+    return { field: 'value', message: 'Body fat percentage must be from 1 to 75.' };
   }
   if (['chest', 'waist', 'hips', 'arms', 'thighs'].includes(value.measurementType)) {
     const valid = value.unit === 'cm'
       ? value.value >= 10 && value.value <= 300
       : value.value >= 3.94 && value.value <= 118.11;
-    if (!valid) ctx.addIssue({ code: 'custom', message: 'Measurement is outside the supported range.' });
+    if (!valid) return { field: 'value', message: 'Measurement is outside the supported range.' };
   }
+  return null;
+}
+
+export const createBodyMeasurementSchema = z.object({
+  measurementType: z.enum(measurementTypes),
+  value: z.number().positive(),
+  unit: z.string().trim().min(1).max(10),
+  measuredAt: z.string().datetime().nullable().optional(),
+}).superRefine((value, ctx) => {
+  const issue = getMeasurementIssue(value);
+  if (issue) ctx.addIssue({ code: 'custom', message: issue.message, path: [issue.field] });
 });
 
 export const updateBodyMeasurementSchema = createBodyMeasurementSchema.safeExtend({
@@ -93,8 +105,9 @@ export const createProgressGoalSchema = z.object({
       message: 'Weight goals require the weight measurement type and target direction.',
     });
   }
-  if (goal.goalType === 'body_measurement_target' && !goal.bodyMeasurementType) {
-    ctx.addIssue({ code: 'custom', message: 'Choose a body measurement type.' });
+  if (goal.goalType === 'body_measurement_target'
+    && (!goal.bodyMeasurementType || !goal.targetDirection)) {
+    ctx.addIssue({ code: 'custom', message: 'Choose a body measurement type and target direction.' });
   }
 });
 
@@ -130,19 +143,8 @@ export const measurementFormSchema = z.object({
   unit: z.string().trim().min(1).max(10),
   measuredAt: z.union([z.string().datetime(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
 }).superRefine((value, ctx) => {
-  const validPairs: Record<(typeof measurementTypes)[number], readonly string[]> = {
-    height: ['cm', 'in'],
-    weight: ['kg', 'lb'],
-    body_fat: ['%'],
-    chest: ['cm', 'in'],
-    waist: ['cm', 'in'],
-    hips: ['cm', 'in'],
-    arms: ['cm', 'in'],
-    thighs: ['cm', 'in'],
-  };
-  if (!validPairs[value.measurementType].includes(value.unit)) {
-    ctx.addIssue({ code: 'custom', message: 'The unit is invalid for this measurement.' });
-  }
+  const issue = getMeasurementIssue(value);
+  if (issue) ctx.addIssue({ code: 'custom', message: issue.message, path: [issue.field] });
 });
 
 export const goalFormSchema = z.object({
@@ -172,7 +174,8 @@ export const goalFormSchema = z.object({
       message: 'Weight goals require the weight measurement type and target direction.',
     });
   }
-  if (goal.goalType === 'body_measurement_target' && !goal.bodyMeasurementType) {
-    ctx.addIssue({ code: 'custom', message: 'Choose a body measurement type.' });
+  if (goal.goalType === 'body_measurement_target'
+    && (!goal.bodyMeasurementType || !goal.targetDirection)) {
+    ctx.addIssue({ code: 'custom', message: 'Choose a body measurement type and target direction.' });
   }
 });

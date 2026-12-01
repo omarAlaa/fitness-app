@@ -25,8 +25,31 @@ export function formatDateTime(value: string | null | undefined): string {
   return date.toLocaleString();
 }
 
+export function formatPeriodStart(value: string): string {
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.0+)?)?$/.exec(value);
+  if (dateOnly) {
+    const date = new Date(Date.UTC(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])));
+    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  }
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value;
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 export function formatNumber(value: number, maximumFractionDigits = 1): string {
   return new Intl.NumberFormat(undefined, { maximumFractionDigits }).format(value);
+}
+
+export function normalizeMeasurementValue(value: number, unit: string): { value: number; unit: string } {
+  if (unit === 'lb') return { value: value / 2.2046226218, unit: 'kg' };
+  if (unit === 'in') return { value: value * 2.54, unit: 'cm' };
+  return { value, unit };
+}
+
+export function getCanonicalMeasurementUnit(type: BodyMeasurementType): string {
+  if (type === 'weight') return 'kg';
+  if (type === 'body_fat') return '%';
+  return 'cm';
 }
 
 export function getMeasurementLabel(type: BodyMeasurementType): string {

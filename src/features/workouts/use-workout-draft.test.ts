@@ -68,6 +68,28 @@ test('flushes active workout drafts before a network save and restores them afte
   }));
 });
 
+test('fills newly added object fields from defaults when restoring an older draft', async () => {
+  mockStoredDrafts.set('user-1:workout-session:session-1:set:1', {
+    reps: '8',
+    weight: '20',
+    dirty: true,
+  });
+
+  const draft = await renderHook(() => useWorkoutDraft(
+    'user-1:workout-session:session-1:set:1',
+    { reps: '10', weight: '', duration: '', distance: '', dirty: false },
+  ));
+  await waitFor(() => expect(draft.result.current.ready).toBe(true));
+
+  expect(draft.result.current.value).toEqual({
+    reps: '8',
+    weight: '20',
+    duration: '',
+    distance: '',
+    dirty: true,
+  });
+});
+
 test('allows future edits to persist after a saved draft is cleared', async () => {
   const draft = await renderHook(() => useWorkoutDraft('user-1:active-exercise', 'exercise-1'));
   await waitFor(() => expect(draft.result.current.ready).toBe(true));

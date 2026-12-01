@@ -12,6 +12,7 @@ import {
   ProgressSectionHeader,
 } from '@/features/progress/components/progress-components';
 import { formatDuration, formatNumber, getMeasurementLabel } from '@/features/progress/progress-format';
+import { getProgressDateRange, type ProgressDateRange } from '@/features/progress/progress-date-utils';
 import {
   useActivityByPeriod,
   useFitnessGoalsProgress,
@@ -23,23 +24,13 @@ import { useAppTheme } from '@/shared/theme/theme-provider';
 import { AppScreen } from '@/shared/ui/app-screen';
 import { AppText } from '@/shared/ui/app-text';
 
-type DateRange = '7d' | '30d' | '90d' | 'all';
-
-function getRange(range: DateRange): { from: string | null; to: string | null } {
-  if (range === 'all') return { from: null, to: null };
-  const end = new Date();
-  const start = new Date(end);
-  start.setDate(start.getDate() - Number(range.replace('d', '')) + 1);
-  return { from: start.toISOString(), to: end.toISOString() };
-}
-
 export function ProgressDashboardScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
   const profile = useProfile();
-  const [range, setRange] = useState<DateRange>('30d');
-  const rangeDates = useMemo(() => getRange(range), [range]);
+  const [range, setRange] = useState<ProgressDateRange>('30d');
   const timezone = profile.data?.timezone ?? 'UTC';
+  const rangeDates = useMemo(() => getProgressDateRange(range, timezone), [range, timezone]);
   const summary = useProgressSummary(timezone, rangeDates.from, rangeDates.to);
   const activity = useActivityByPeriod('week', timezone, rangeDates.from, rangeDates.to);
   const records = usePersonalRecords();

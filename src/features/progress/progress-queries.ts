@@ -22,11 +22,12 @@ export const progressQueryKeys = {
     ['progress', 'exercise-history', userId, slug, limit] as const,
   personalRecords: (userId: string, slug?: string | null) =>
     ['progress', 'personal-records', userId, slug ?? null] as const,
-  measurements: (userId: string, type: string) =>
-    ['progress', 'measurements', userId, type] as const,
+  measurements: (userId: string, type: string, limit: number) =>
+    ['progress', 'measurements', userId, type, limit] as const,
   goals: (userId: string) => ['progress', 'goals', userId] as const,
   goalProgress: (userId: string, goalId: string) =>
     ['progress', 'goal-progress', userId, goalId] as const,
+  allGoalProgress: (userId: string) => ['progress', 'goal-progress', userId] as const,
 };
 
 export function useProgressSummary(timezone = 'UTC', from?: string | null, to?: string | null) {
@@ -87,7 +88,7 @@ export function usePersonalRecords(exerciseSlug?: string | null) {
 export function useInfiniteBodyMeasurements(measurementType: string, limit = 50) {
   const { user } = useAuth();
   return useInfiniteQuery({
-    queryKey: progressQueryKeys.measurements(user?.id ?? 'signed-out', measurementType),
+    queryKey: progressQueryKeys.measurements(user?.id ?? 'signed-out', measurementType, limit),
     queryFn: ({ pageParam }) => {
       if (!user) throw new Error('Sign in to view measurements.');
       return service.fetchBodyMeasurementHistory(measurementType, pageParam, limit);
@@ -119,6 +120,18 @@ export function useGoalProgress(goalId: string | null) {
       return service.getGoalProgress(goalId);
     },
     enabled: Boolean(user && goalId),
+  });
+}
+
+export function useAllGoalProgress() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: progressQueryKeys.allGoalProgress(user?.id ?? 'signed-out'),
+    queryFn: () => {
+      if (!user) throw new Error('Sign in to view goal progress.');
+      return service.getGoalsProgress();
+    },
+    enabled: Boolean(user),
   });
 }
 

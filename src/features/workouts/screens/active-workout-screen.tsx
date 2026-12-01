@@ -96,6 +96,8 @@ function ElapsedWorkoutClock({ session }: { session: WorkoutSessionDetail }) {
 type WorkoutSetDraft = {
   reps: string;
   weight: string;
+  duration: string;
+  distance: string;
   rpe: string;
   notes: string;
   dirty: boolean;
@@ -616,6 +618,8 @@ function WorkoutSetCard({
     weight: set.actual_weight_kg === null
       ? exercise.target_weight_kg === null ? '' : String(exercise.target_weight_kg)
       : String(set.actual_weight_kg),
+    duration: set.actual_duration_seconds === null ? '' : String(set.actual_duration_seconds),
+    distance: set.actual_distance_meters === null ? '' : String(set.actual_distance_meters),
     rpe: set.rpe === null ? '' : String(set.rpe),
     notes: set.notes ?? '',
     dirty: false,
@@ -634,18 +638,34 @@ function WorkoutSetCard({
     let input = retryInput;
     if (!input) {
       const current = draft.getValue();
-      const actualReps = parseOptionalNumber(current.reps, 'Repetitions', true);
-      const actualWeightKg = parseOptionalNumber(current.weight, 'Weight', false);
+      const usesReps = exercise.performance_type === 'weight_reps' || exercise.performance_type === 'bodyweight_reps';
+      const usesDuration = exercise.performance_type === 'timed' || exercise.performance_type === 'distance_timed';
+      const usesDistance = exercise.performance_type === 'distance' || exercise.performance_type === 'distance_timed';
+      const actualReps = usesReps
+        ? parseOptionalNumber(current.reps, 'Repetitions', true, isCompleted)
+        : { value: null, error: null };
+      const actualWeightKg = exercise.performance_type === 'weight_reps'
+        ? parseOptionalNumber(current.weight, 'Weight', false)
+        : { value: null, error: null };
+      const actualDurationSeconds = usesDuration
+        ? parseOptionalNumber(current.duration, 'Duration', true, isCompleted)
+        : { value: null, error: null };
+      const actualDistanceMeters = usesDistance
+        ? parseOptionalNumber(current.distance, 'Distance', false, isCompleted)
+        : { value: null, error: null };
       const actualRpe = parseOptionalNumber(current.rpe, 'RPE', false);
-      if (actualReps.error || actualWeightKg.error || actualRpe.error) {
-        setError(actualReps.error ?? actualWeightKg.error ?? actualRpe.error ?? 'Check the set details.');
+      if (actualReps.error || actualWeightKg.error || actualDurationSeconds.error || actualDistanceMeters.error || actualRpe.error) {
+        setError(actualReps.error ?? actualWeightKg.error ?? actualDurationSeconds.error ?? actualDistanceMeters.error ?? actualRpe.error ?? 'Check the set details.');
         return;
       }
       input = {
         sessionExerciseId: exercise.id,
         setNumber: set.set_number,
+        performanceType: exercise.performance_type,
         actualReps: actualReps.value,
         actualWeightKg: actualWeightKg.value,
+        actualDurationSeconds: actualDurationSeconds.value,
+        actualDistanceMeters: actualDistanceMeters.value,
         rpe: actualRpe.value,
         notes: current.notes.trim() || null,
         isCompleted,
@@ -695,6 +715,8 @@ function WorkoutSetCard({
           ? 'Not synced to your account. The draft autosaves on this device.'
           : set.actual_reps === null
             && set.actual_weight_kg === null
+            && set.actual_duration_seconds === null
+            && set.actual_distance_meters === null
             && set.rpe === null
             && set.notes === null
             && !set.is_completed
@@ -722,8 +744,18 @@ function WorkoutSetCard({
       {draft.storageError ? <AppText accessibilityRole="alert" style={styles.error}>{draft.storageError}</AppText> : null}
       {localCleanupError ? <AppText accessibilityRole="alert" style={styles.error}>{localCleanupError}</AppText> : null}
       <View style={styles.row}>
-        <Field label="Repetitions" value={draft.value.reps} onChangeText={(value) => updateDraft('reps', value)} keyboardType="number-pad" disabled={!draft.ready || disabled || saving} />
-        <Field label="Weight (kg)" value={draft.value.weight} onChangeText={(value) => updateDraft('weight', value)} keyboardType="decimal-pad" disabled={!draft.ready || disabled || saving} />
+        {exercise.performance_type === 'weight_reps' || exercise.performance_type === 'bodyweight_reps' ? (
+          <Field label="Repetitions" value={draft.value.reps} onChangeText={(value) => updateDraft('reps', value)} keyboardType="number-pad" disabled={!draft.ready || disabled || saving} />
+        ) : null}
+        {exercise.performance_type === 'weight_reps' ? (
+          <Field label="Weight (kg)" value={draft.value.weight} onChangeText={(value) => updateDraft('weight', value)} keyboardType="decimal-pad" disabled={!draft.ready || disabled || saving} />
+        ) : null}
+        {exercise.performance_type === 'timed' || exercise.performance_type === 'distance_timed' ? (
+          <Field label="Duration (seconds)" value={draft.value.duration} onChangeText={(value) => updateDraft('duration', value)} keyboardType="number-pad" disabled={!draft.ready || disabled || saving} />
+        ) : null}
+        {exercise.performance_type === 'distance' || exercise.performance_type === 'distance_timed' ? (
+          <Field label="Distance (meters)" value={draft.value.distance} onChangeText={(value) => updateDraft('distance', value)} keyboardType="decimal-pad" disabled={!draft.ready || disabled || saving} />
+        ) : null}
         <Field label="RPE (optional)" value={draft.value.rpe} onChangeText={(value) => updateDraft('rpe', value)} keyboardType="decimal-pad" disabled={!draft.ready || disabled || saving} />
       </View>
       <Field label="Set notes (optional)" value={draft.value.notes} onChangeText={(value) => updateDraft('notes', value)} disabled={!draft.ready || disabled || saving} />
@@ -947,12 +979,19 @@ function parseOptionalNumber(
   input: string,
   label: string,
   integer: boolean,
+  required = false,
 ): { value: number | null; error: string | null } {
   const trimmed = input.trim();
-  if (trimmed === '') return { value: null, error: null };
+  if (trimmed === '') return {
+    value: null,
+    error: required ? `Enter ${label.toLowerCase()} before completing this set.` : null,
+  };
   const value = Number(trimmed);
   if (!Number.isFinite(value) || (integer && !Number.isInteger(value))) {
     return { value: null, error: `${label} must be ${integer ? 'a whole number' : 'a number'}.` };
+  }
+  if (value < 0 || (label === 'RPE' && (value < 1 || value > 10))) {
+    return { value: null, error: label === 'RPE' ? 'RPE must be between 1 and 10.' : `${label} cannot be negative.` };
   }
   return { value, error: null };
 }

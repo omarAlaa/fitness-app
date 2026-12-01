@@ -86,7 +86,9 @@ const mockSession = {
     session_id: 'session-1',
     source_workout_day_exercise_id: 'plan-exercise-1',
     exercise_id: 'catalog-1',
+    exercise_identity_id: 'catalog-1',
     position: 0,
+    performance_type: 'weight_reps',
     status: 'in_progress',
     exercise_name_snapshot: 'Squat',
     exercise_details_snapshot: { description: 'Saved squat instructions', instructions: [] },
@@ -107,6 +109,8 @@ const mockSession = {
       set_number: 1,
       actual_reps: null,
       actual_weight_kg: null,
+      actual_duration_seconds: null,
+      actual_distance_meters: null,
       is_completed: false,
       completed_at: null,
       rpe: null,
@@ -279,6 +283,35 @@ it('keeps entered set data visible after the backend rejects a save', async () =
     actualReps: 7,
     isCompleted: true,
   }));
+});
+
+it('records duration for timed exercises instead of requiring repetitions', async () => {
+  const exercise = mockSession.session_exercises[0]!;
+  mockWorkoutQuery.data = {
+    ...mockSession,
+    session_exercises: [{
+      ...exercise,
+      performance_type: 'timed',
+      set_logs: [{
+        ...exercise.set_logs[0]!,
+        actual_reps: null,
+        actual_weight_kg: null,
+        actual_duration_seconds: null,
+        actual_distance_meters: null,
+      }],
+    }],
+  } as never;
+
+  await render(<ActiveWorkoutScreen />);
+  await fireEvent.changeText(screen.getByLabelText('Duration (seconds)'), '45');
+  await fireEvent.press(screen.getByText('Mark set complete'));
+
+  await waitFor(() => expect(mockSetMutation.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({
+    performanceType: 'timed',
+    actualReps: null,
+    actualDurationSeconds: 45,
+    isCompleted: true,
+  })));
 });
 
 it('keeps set edits local while offline and only submits after an explicit online save', async () => {

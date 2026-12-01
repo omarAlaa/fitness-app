@@ -41,11 +41,18 @@ export type StartWorkoutSessionInput = {
 export type LogWorkoutSetInput = {
   sessionExerciseId: string;
   setNumber: number;
+  performanceType: SessionExercise['performance_type'];
   actualReps: number | null;
   actualWeightKg: number | null;
+  actualDurationSeconds: number | null;
+  actualDistanceMeters: number | null;
   rpe: number | null;
   notes: string | null;
   isCompleted: boolean;
+};
+
+export type CorrectCompletedWorkoutSetInput = Omit<LogWorkoutSetInput, 'sessionExerciseId' | 'setNumber' | 'performanceType'> & {
+  setLogId: string;
 };
 
 export type SessionHistoryInput = {

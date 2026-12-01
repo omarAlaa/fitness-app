@@ -40,8 +40,11 @@ describe('workout session validation', () => {
     const incompleteSet = {
       sessionExerciseId,
       setNumber: 1,
+      performanceType: 'weight_reps',
       actualReps: null,
       actualWeightKg: null,
+      actualDurationSeconds: null,
+      actualDistanceMeters: null,
       rpe: null,
       notes: null,
       isCompleted: false,
@@ -55,6 +58,18 @@ describe('workout session validation', () => {
       rpe: 8,
       isCompleted: true,
     }).success).toBe(true);
+    expect(logWorkoutSetSchema.safeParse({
+      ...incompleteSet,
+      performanceType: 'timed',
+      actualDurationSeconds: 30,
+      isCompleted: true,
+    }).success).toBe(true);
+    expect(logWorkoutSetSchema.safeParse({
+      ...incompleteSet,
+      performanceType: 'distance_timed',
+      actualDurationSeconds: 30,
+      isCompleted: true,
+    }).success).toBe(false);
     expect(logWorkoutSetSchema.safeParse({ ...incompleteSet, actualReps: -1 }).success).toBe(false);
     expect(logWorkoutSetSchema.safeParse({ ...incompleteSet, actualWeightKg: 2001 }).success).toBe(false);
     expect(logWorkoutSetSchema.safeParse({ ...incompleteSet, rpe: 11 }).success).toBe(false);

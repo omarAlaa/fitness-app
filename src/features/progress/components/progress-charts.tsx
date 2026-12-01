@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
 import type { ActivityPeriod, ExerciseHistoryPoint } from '@/features/progress/progress-types';
-import { formatDuration } from '@/features/progress/progress-format';
+import { formatDuration, formatPeriodStart } from '@/features/progress/progress-format';
 import { useAppTheme } from '@/shared/theme/theme-provider';
 import { AppText } from '@/shared/ui/app-text';
 
@@ -149,9 +149,7 @@ export function ExerciseHistoryChart({
 }
 
 function formatPeriodLabel(value: string): string {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return value;
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return formatPeriodStart(value);
 }
 
 const styles = StyleSheet.create({

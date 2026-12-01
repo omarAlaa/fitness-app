@@ -113,9 +113,10 @@ export type GoalProgress = {
   status: GoalStatus;
   targetValue: number | null;
   targetUnit: string | null;
-  currentValue: number;
+  currentValue: number | null;
   progressRatio: number | null;
   reached: boolean;
+  overdue: boolean;
   startDate: string;
   targetDate: string | null;
   completedAt: string | null;

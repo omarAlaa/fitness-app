@@ -269,6 +269,7 @@ export type Database = {
           completed_at: string | null
           created_at: string
           exercise_id: string | null
+          exercise_identity_id: string | null;
           exercise_slug_snapshot: string | null
           goal_type: string | null
           goal_key: string | null
@@ -288,6 +289,7 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           exercise_id?: string | null
+          exercise_identity_id?: string | null;
           exercise_slug_snapshot?: string | null
           goal_type?: string | null
           goal_key?: string | null
@@ -307,6 +309,7 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           exercise_id?: string | null
+          exercise_identity_id?: string | null;
           exercise_slug_snapshot?: string | null
           goal_type?: string | null
           goal_key?: string | null
@@ -709,6 +712,7 @@ type WorkoutTables = {
       performance_type: "weight_reps" | "bodyweight_reps" | "timed" | "distance" | "distance_timed";
       source_workout_day_exercise_id: string | null;
       exercise_id: string | null;
+      exercise_identity_id: string | null
       position: number;
       status: string;
       exercise_name_snapshot: string;
@@ -732,6 +736,7 @@ type WorkoutTables = {
       performance_type: "weight_reps" | "bodyweight_reps" | "timed" | "distance" | "distance_timed";
       source_workout_day_exercise_id?: string | null;
       exercise_id?: string | null;
+      exercise_identity_id?: string | null
       position: number;
       status?: string;
       exercise_name_snapshot: string;
@@ -755,6 +760,7 @@ type WorkoutTables = {
       performance_type?: "weight_reps" | "bodyweight_reps" | "timed" | "distance" | "distance_timed";
       source_workout_day_exercise_id?: string | null;
       exercise_id?: string | null;
+      exercise_identity_id?: string | null
       position?: number;
       status?: string;
       exercise_name_snapshot?: string;
@@ -835,6 +841,8 @@ type WorkoutFunctions = {
   update_body_measurement: { Args: { p_measurement_id: string; p_measurement_type: string; p_value: number; p_unit: string; p_measured_at: string }; Returns: string };
   delete_body_measurement: { Args: { p_measurement_id: string }; Returns: undefined };
   create_progress_goal: { Args: { p_goal_type: string; p_title: string; p_target_value: number | null; p_target_unit: string | null; p_start_date: string; p_target_date: string | null; p_exercise_id?: string | null; p_exercise_slug_snapshot?: string | null; p_body_measurement_type?: string | null; p_target_direction?: "lose" | "gain" | "maintain" | null }; Returns: string };
+  correct_completed_workout_set: { Args: { p_set_log_id: string; p_actual_reps: number | null; p_actual_weight_kg: number | null; p_actual_duration_seconds: number | null; p_actual_distance_meters: number | null; p_rpe: number | null; p_notes: string | null; p_is_completed: boolean }; Returns: string };
+  clear_completed_workout_set: { Args: { p_set_log_id: string }; Returns: undefined };
   update_progress_goal: { Args: { p_goal_id: string; p_title: string; p_target_value: number | null; p_target_unit: string | null; p_start_date: string; p_target_date: string | null; p_status: "active" | "completed" | "paused" | "archived"; p_target_direction?: "lose" | "gain" | "maintain" | null }; Returns: string };
   delete_progress_goal: { Args: { p_goal_id: string }; Returns: undefined };
   get_progress_summary: { Args: { p_timezone?: string; p_from?: string | null; p_to?: string | null }; Returns: Json };
@@ -843,6 +851,7 @@ type WorkoutFunctions = {
   get_personal_records: { Args: { p_exercise_slug?: string | null }; Returns: Json };
   get_body_measurement_history: { Args: { p_measurement_type: string; p_cursor_measured_at?: string | null; p_cursor_id?: string | null; p_limit?: number }; Returns: Json };
   get_goal_progress: { Args: { p_goal_id: string }; Returns: Json };
+  get_goals_progress: { Args: Record<PropertyKey, never>; Returns: Json };
   log_exercise_performance_set: { Args: { p_session_exercise_id: string; p_set_number: number; p_actual_reps?: number | null; p_actual_weight_kg?: number | null; p_actual_duration_seconds?: number | null; p_actual_distance_meters?: number | null; p_rpe?: number | null; p_notes?: string | null; p_is_completed?: boolean }; Returns: string };
   add_workout_day_exercise: { Args: { p_day_id: string; p_exercise_id: string; p_sets: number; p_target_reps: number | null; p_target_reps_min?: number | null; p_target_reps_max?: number | null; p_target_weight_kg?: number | null; p_rest_seconds?: number | null; p_notes?: string | null }; Returns: string };
   cancel_workout_session: { Args: { p_session_id: string }; Returns: string };

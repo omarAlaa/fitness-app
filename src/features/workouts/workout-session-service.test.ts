@@ -4,6 +4,8 @@ jest.mock('@/lib/supabase/client', () => ({ supabase: { from: jest.fn(), rpc: je
 import {
   finishWorkoutSessionWithNotes,
   getCompletedWorkoutHistoryCounts,
+  clearCompletedWorkoutSet,
+  correctCompletedWorkoutSet,
   logWorkoutSet,
   pauseRestTimer,
   resumeRestTimer,
@@ -46,8 +48,11 @@ describe('workout session service', () => {
     const input = {
       sessionExerciseId: '40000000-0000-4000-8000-000000000003',
       setNumber: 2,
+      performanceType: 'weight_reps' as const,
       actualReps: 8,
       actualWeightKg: 32.5,
+      actualDurationSeconds: null,
+      actualDistanceMeters: null,
       rpe: 8,
       notes: null,
       isCompleted: true,
@@ -56,16 +61,47 @@ describe('workout session service', () => {
     await logWorkoutSet(input);
     await logWorkoutSet(input);
 
-    expect(mockRpc).toHaveBeenNthCalledWith(1, 'log_workout_set', {
+    expect(mockRpc).toHaveBeenNthCalledWith(1, 'log_exercise_performance_set', {
       p_session_exercise_id: input.sessionExerciseId,
       p_set_number: input.setNumber,
       p_actual_reps: input.actualReps,
       p_actual_weight_kg: input.actualWeightKg,
+      p_actual_duration_seconds: null,
+      p_actual_distance_meters: null,
       p_rpe: input.rpe,
       p_notes: null,
       p_is_completed: true,
     });
     expect(mockRpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('corrects and clears completed set records through owner-checked RPCs', async () => {
+    mockRpc.mockResolvedValue({ data: 'set-1', error: null } as never);
+    await correctCompletedWorkoutSet({
+      setLogId: '40000000-0000-4000-8000-000000000003',
+      actualReps: 8,
+      actualWeightKg: 20,
+      actualDurationSeconds: null,
+      actualDistanceMeters: null,
+      rpe: 7,
+      notes: 'Corrected',
+      isCompleted: true,
+    });
+    await clearCompletedWorkoutSet('40000000-0000-4000-8000-000000000003');
+
+    expect(mockRpc).toHaveBeenNthCalledWith(1, 'correct_completed_workout_set', {
+      p_set_log_id: '40000000-0000-4000-8000-000000000003',
+      p_actual_reps: 8,
+      p_actual_weight_kg: 20,
+      p_actual_duration_seconds: null,
+      p_actual_distance_meters: null,
+      p_rpe: 7,
+      p_notes: 'Corrected',
+      p_is_completed: true,
+    });
+    expect(mockRpc).toHaveBeenNthCalledWith(2, 'clear_completed_workout_set', {
+      p_set_log_id: '40000000-0000-4000-8000-000000000003',
+    });
   });
 
   it('finishes with trimmed notes through the atomic notes RPC', async () => {

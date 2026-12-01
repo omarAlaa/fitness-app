@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { useProfile } from '@/features/profile/profile-queries';
 import { LineChart } from '@/features/progress/components/progress-charts';
@@ -17,6 +17,7 @@ import {
   getDefaultUnit,
   getMeasurementLabel,
   formatNumber,
+  normalizeMeasurementValue,
 } from '@/features/progress/progress-format';
 import { useInfiniteBodyMeasurements, useProgressMutations } from '@/features/progress/progress-queries';
 import type { BodyMeasurementType } from '@/features/progress/progress-types';
@@ -40,6 +41,14 @@ export function MeasurementHistoryScreen() {
     [history.data?.pages],
   );
   const chartPoints = useMemo(() => [...items].reverse(), [items]);
+  const normalizedChartPoints = useMemo(
+    () => chartPoints.map((item) => ({
+      item,
+      normalized: normalizeMeasurementValue(item.value, item.unit),
+    })),
+    [chartPoints],
+  );
+  const chartUnit = normalizedChartPoints[0]?.normalized.unit ?? '';
 
   return (
     <AppScreen style={styles.screen}>
@@ -96,15 +105,10 @@ export function MeasurementHistoryScreen() {
                 <ProgressErrorState message="Measurements could not be loaded." onRetry={() => void history.refetch()} />
               ) : chartPoints.length > 0 ? (
                 <LineChart
-                  values={chartPoints.map((item) => item.value)}
+                  values={normalizedChartPoints.map(({ normalized }) => normalized.value)}
                   labels={chartPoints.map((item) => new Date(item.measured_at).toLocaleDateString())}
-                  label={`${getMeasurementLabel(type)} trend`}
-                  formatter={(value) => {
-                    const unit = chartPoints.find((item) => item.value === value)?.unit
-                      ?? chartPoints[0]?.unit
-                      ?? '';
-                    return `${formatNumber(value)} ${unit}`;
-                  }}
+                  label={`${getMeasurementLabel(type)} trend in ${chartUnit}`}
+                  formatter={(value) => `${formatNumber(value)} ${chartUnit}`}
                 />
               ) : (
                 <ProgressEmptyState title={`No ${getMeasurementLabel(type).toLowerCase()} records`} message="Add a measurement to start this trend." />
@@ -182,7 +186,6 @@ function MeasurementForm({ mode }: { mode: 'create' | 'edit' }) {
   const profile = useProfile();
   const mutations = useProgressMutations();
   const { colors, radius, spacing } = useAppTheme();
-  const [type, setType] = useState<BodyMeasurementType>('weight');
   const editHistory = useInfiniteBodyMeasurements(measurementType, 100);
 
   const form = useForm<MeasurementFormValues>({
@@ -196,10 +199,7 @@ function MeasurementForm({ mode }: { mode: 'create' | 'edit' }) {
     },
   });
 
-  const selectedType = form.watch('measurementType');
-  useEffect(() => {
-    setType(selectedType);
-  }, [selectedType]);
+  const type = useWatch({ control: form.control, name: 'measurementType' });
 
   useEffect(() => {
     if (mode !== 'edit' || !measurementId) return;
@@ -273,7 +273,6 @@ function MeasurementForm({ mode }: { mode: 'create' | 'edit' }) {
                     accessibilityState={{ checked: field.value === item }}
                     onPress={() => {
                       field.onChange(item);
-                      setType(item);
                       const allowed = getAllowedUnits(item);
                       form.setValue('unit', allowed.includes(form.getValues('unit')) ? form.getValues('unit') : allowed[0]);
                     }}

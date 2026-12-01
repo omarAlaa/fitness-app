@@ -58,6 +58,10 @@ function numberValue(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
+function normalizePageLimit(limit: number): number {
+  return Number.isFinite(limit) ? Math.max(1, Math.min(100, Math.trunc(limit))) : 50;
+}
+
 export async function createBodyMeasurement(input: CreateBodyMeasurementInput): Promise<string> {
   const parsed = createBodyMeasurementSchema.parse(input);
   const { data, error } = await getClient().rpc('create_body_measurement', {
@@ -93,11 +97,12 @@ export async function fetchBodyMeasurementHistory(
   cursor?: { measuredAt: string; id: string } | null,
   limit = 50,
 ): Promise<{ items: BodyMeasurement[]; nextCursor: { measuredAt: string; id: string } | null }> {
+  const pageLimit = normalizePageLimit(limit);
   const { data, error } = await getClient().rpc('get_body_measurement_history', {
     p_measurement_type: measurementType,
     p_cursor_measured_at: cursor?.measuredAt ?? null,
     p_cursor_id: cursor?.id ?? null,
-    p_limit: Math.max(1, Math.min(100, limit)),
+    p_limit: pageLimit,
   });
   if (error) throwSafeError(error);
 
@@ -114,7 +119,7 @@ export async function fetchBodyMeasurementHistory(
   const last = items.at(-1);
   return {
     items,
-    nextCursor: items.length === limit && last
+    nextCursor: items.length === pageLimit && last
       ? { measuredAt: last.measured_at, id: last.id }
       : null,
   };
@@ -175,13 +180,14 @@ export async function getExerciseHistory(
   from?: string | null,
   to?: string | null,
 ): Promise<{ items: ExerciseHistoryPoint[]; nextCursor: { completedAt: string; id: string } | null }> {
+  const pageLimit = normalizePageLimit(limit);
   const { data, error } = await getClient().rpc('get_exercise_history', {
     p_exercise_slug: exerciseSlug,
     p_from: from ?? null,
     p_to: to ?? null,
     p_cursor_completed_at: cursor?.completedAt ?? null,
     p_cursor_log_id: cursor?.id ?? null,
-    p_limit: Math.max(1, Math.min(100, limit)),
+    p_limit: pageLimit,
   });
   if (error) throwSafeError(error);
   if (!Array.isArray(data)) return { items: [], nextCursor: null };
@@ -204,7 +210,7 @@ export async function getExerciseHistory(
   const last = items.at(-1);
   return {
     items,
-    nextCursor: items.length === limit && last
+    nextCursor: items.length === pageLimit && last
       ? { completedAt: last.completedAt, id: last.logId }
       : null,
   };
@@ -279,23 +285,35 @@ export async function fetchFitnessGoals(): Promise<FitnessGoal[]> {
   return data;
 }
 
-export async function getGoalProgress(goalId: string): Promise<GoalProgress> {
-  const { data, error } = await getClient().rpc('get_goal_progress', { p_goal_id: goalId });
-  if (error) throwSafeError(error);
-  const row = parseJsonObject(data);
+function mapGoalProgress(value: unknown): GoalProgress {
+  const row = parseJsonObject(value);
   return {
     goalId: String(row.goal_id),
     goalType: row.goal_type as GoalProgress['goalType'],
     status: String(row.status) as GoalProgress['status'],
     targetValue: typeof row.target_value === 'number' ? row.target_value : null,
     targetUnit: typeof row.target_unit === 'string' ? row.target_unit : null,
-    currentValue: numberValue(row.current_value),
+    currentValue: typeof row.current_value === 'number' ? row.current_value : null,
     progressRatio: typeof row.progress_ratio === 'number' ? row.progress_ratio : null,
     reached: row.reached === true,
+    overdue: row.overdue === true,
     startDate: String(row.start_date),
     targetDate: typeof row.target_date === 'string' ? row.target_date : null,
     completedAt: typeof row.completed_at === 'string' ? row.completed_at : null,
   };
+}
+
+export async function getGoalProgress(goalId: string): Promise<GoalProgress> {
+  const { data, error } = await getClient().rpc('get_goal_progress', { p_goal_id: goalId });
+  if (error) throwSafeError(error);
+  return mapGoalProgress(data);
+}
+
+export async function getGoalsProgress(): Promise<GoalProgress[]> {
+  const { data, error } = await getClient().rpc('get_goals_progress');
+  if (error) throwSafeError(error);
+  if (!Array.isArray(data)) throw new ProgressServiceError('Goal progress was not returned in the expected format.');
+  return data.map(mapGoalProgress);
 }
 
 export async function logExercisePerformanceSet(input: ExercisePerformanceSetInput): Promise<string> {

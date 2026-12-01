@@ -44,6 +44,7 @@ function makeExercise(overrides: Partial<SessionExercise> = {}): SessionExercise
     performance_type: 'weight_reps',
     source_workout_day_exercise_id: 'plan-exercise-1',
     exercise_id: 'catalog-exercise-1',
+    exercise_identity_id: 'catalog-exercise-1',
     position: 0,
     status: 'in_progress',
     exercise_name_snapshot: 'Squat',

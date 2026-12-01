@@ -3,7 +3,9 @@ jest.mock('@/lib/supabase/client', () => ({ supabase: { from: jest.fn(), rpc: je
 
 import {
   createBodyMeasurement,
+  fetchBodyMeasurementHistory,
   getActivityByPeriod,
+  getGoalsProgress,
   getPersonalRecords,
   getProgressSummary,
 } from '@/features/progress/progress-service';
@@ -81,6 +83,58 @@ describe('progress service', () => {
   it('does not invent personal records for an empty result', async () => {
     mockRpc.mockResolvedValue({ data: [], error: null } as never);
     await expect(getPersonalRecords()).resolves.toEqual([]);
+  });
+
+  it('uses the single goal-progress RPC and preserves missing measurements as unknown', async () => {
+    mockRpc.mockResolvedValue({
+      data: [{
+        goal_id: 'goal-1',
+        goal_type: 'weight_target',
+        status: 'active',
+        target_value: 70,
+        target_unit: 'kg',
+        current_value: null,
+        progress_ratio: null,
+        reached: false,
+        overdue: false,
+        start_date: '2026-01-01',
+        target_date: null,
+        completed_at: null,
+      }],
+      error: null,
+    } as never);
+
+    await expect(getGoalsProgress()).resolves.toMatchObject([{
+      goalId: 'goal-1',
+      currentValue: null,
+      progressRatio: null,
+      reached: false,
+      overdue: false,
+    }]);
+    expect(mockRpc).toHaveBeenCalledWith('get_goals_progress');
+  });
+
+  it('uses the clamped page size when deciding whether a next cursor exists', async () => {
+    mockRpc.mockResolvedValue({
+      data: Array.from({ length: 100 }, (_, index) => ({
+        id: `measurement-${index}`,
+        user_id: 'user-1',
+        measurement_type: 'weight',
+        value: 75,
+        unit: 'kg',
+        measured_at: `2026-11-${String(29 - (index % 28)).padStart(2, '0')}T12:00:00.000Z`,
+      })),
+      error: null,
+    } as never);
+
+    const page = await fetchBodyMeasurementHistory('weight', null, 150);
+    expect(mockRpc).toHaveBeenCalledWith('get_body_measurement_history', expect.objectContaining({
+      p_limit: 100,
+    }));
+    expect(page.nextCursor).toEqual({
+      measuredAt: page.items[99]?.measured_at,
+      id: 'measurement-99',
+    });
   });
 
   it('rejects invalid measurements before calling Supabase', async () => {
