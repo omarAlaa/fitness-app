@@ -2,6 +2,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ExerciseLibraryScreen } from "@/features/exercises/screens/exercise-library-screen";
+import { MuscleGroupFilter as AndroidMuscleGroupFilter } from "@/features/exercises/components/exercise-filters.android";
 import { useInfiniteExercises, useExerciseTaxonomy } from "@/features/exercises/exercise-queries";
 import { ThemeProvider } from "@/shared/theme/theme-provider";
 
@@ -71,6 +72,18 @@ it("clears one filter while preserving the remaining selected filters", async ()
     muscleGroupId: undefined,
     equipmentId: "dumbbells",
   }));
+});
+
+it("applies Android filter selections from the option sheet", async () => {
+  const onChange = jest.fn();
+  await render(
+    <ThemeProvider>
+      <AndroidMuscleGroupFilter groups={[chest]} value="" onChange={onChange} />
+    </ThemeProvider>,
+  );
+  await fireEvent.press(screen.getByTestId("muscle-filter-selector"));
+  await fireEvent.press(screen.getByTestId("muscle-filter-option-chest"));
+  expect(onChange).toHaveBeenCalledWith("chest");
 });
 
 it("clears all selected filters", async () => {

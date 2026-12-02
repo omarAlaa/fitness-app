@@ -107,7 +107,7 @@ export function DifficultyFilter({
 }
 
 const styles = StyleSheet.create({
-  item: { flex: 1, minWidth: 110, gap: 5 },
+  item: { width: 180, flexShrink: 0, gap: 5 },
   label: { fontWeight: "600" },
-  host: { minHeight: 44, justifyContent: "center" },
+  host: { width: "100%", minHeight: 44, justifyContent: "center" },
 });
