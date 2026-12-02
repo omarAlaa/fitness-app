@@ -1,8 +1,17 @@
 import { Stack } from "expo-router";
 
+import { useAppTheme } from "@/shared/theme/theme-provider";
+
 export default function AppRouteLayout() {
+  const { colors } = useAppTheme();
+
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{
+      headerShown: false,
+      headerStyle: { backgroundColor: colors.surface },
+      headerTintColor: colors.text,
+      headerTitleStyle: { color: colors.text },
+    }}>
       <Stack.Screen name="exercises" options={{ headerShown: true, title: "Exercise Library" }} />
       <Stack.Screen name="exercises/[id]" options={{ headerShown: true, title: "Exercise Details" }} />
       <Stack.Screen name="workouts/index" options={{ headerShown: true, title: "Workout Programs" }} />
