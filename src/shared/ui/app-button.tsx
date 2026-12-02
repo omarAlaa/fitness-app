@@ -3,9 +3,9 @@ import { Pressable, StyleSheet, type PressableProps } from "react-native";
 import { useAppTheme } from "@/shared/theme/theme-provider";
 import { AppText } from "@/shared/ui/app-text";
 
-type AppButtonProps = Omit<PressableProps, "children"> & { label: string };
+type AppButtonProps = Omit<PressableProps, "children"> & { label: string; labelNumberOfLines?: number };
 
-export function AppButton({ label, disabled, style, ...props }: AppButtonProps) {
+export function AppButton({ label, labelNumberOfLines, disabled, style, ...props }: AppButtonProps) {
   const { colors, radius, spacing } = useAppTheme();
   return (
     <Pressable
@@ -23,7 +23,7 @@ export function AppButton({ label, disabled, style, ...props }: AppButtonProps) 
         typeof style === "function" ? style({ pressed, hovered: false }) : style,
       ]}
     >
-      <AppText style={[styles.label, { color: colors.onPrimary }]}>{label}</AppText>
+      <AppText numberOfLines={labelNumberOfLines} style={[styles.label, { color: colors.onPrimary }]}>{label}</AppText>
     </Pressable>
   );
 }

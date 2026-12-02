@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { usePreventRemove } from 'expo-router';
-import { ProgramForm, WorkoutProgramsScreen } from '@/features/workouts/screens/workout-management-screens';
+import { getWorkoutProgramsLayout, ProgramForm, WorkoutProgramsScreen } from '@/features/workouts/screens/workout-management-screens';
 import { useWorkoutPrograms } from '@/features/workouts/workout-program-queries';
 
 jest.mock('@/features/auth/auth-provider', () => ({ useAuth: () => ({ user: { id: 'user-1' } }) }));
@@ -25,6 +25,7 @@ describe('workout programs screen',()=>{
  it('shows retryable error state',async()=>{mockedQuery.mockReturnValue({...defaults,isError:true} as never);await render(<WorkoutProgramsScreen/>);expect(screen.getByText('Could not load programs')).toBeTruthy();});
  it('shows the empty state',async()=>{mockedQuery.mockReturnValue({...defaults,data:[]} as never);await render(<WorkoutProgramsScreen/>);expect(screen.getByText('No programs yet')).toBeTruthy();});
  it('shows program details and nested day and exercise counts',async()=>{mockedQuery.mockReturnValue({...defaults,data:[{id:'program-1',name:'Strength',description:'Base plan',updated_at:'2026-01-01T00:00:00.000Z',workout_days:[{id:'day-1',workout_day_exercises:[{id:'one'},{id:'two'}]},{id:'day-2',workout_day_exercises:[]}]}]} as never);await render(<WorkoutProgramsScreen/>);expect(screen.getByText('Strength')).toBeTruthy();expect(screen.getByText(/2 days.*2 exercises/)).toBeTruthy();});
+ it('chooses inline or stacked action layouts according to available width',()=>{expect(getWorkoutProgramsLayout(330,1)).toEqual({titleAndCreateInline:true,workoutActionsInline:true});expect(getWorkoutProgramsLayout(315,1)).toEqual({titleAndCreateInline:true,workoutActionsInline:false});expect(getWorkoutProgramsLayout(300,1)).toEqual({titleAndCreateInline:false,workoutActionsInline:false});});
  it('submits the entered program name',async()=>{const submit=jest.fn().mockResolvedValue({id:'program-1'});await render(<ProgramForm userId="user-1" draftKey="new" submitLabel="Create program" busy={false} onSubmit={submit}/>);await fireEvent.changeText(screen.getByLabelText('Program name'),'Strength plan');await fireEvent.press(screen.getByText('Create program'));await waitFor(()=>expect(submit).toHaveBeenCalledWith('Strength plan',''));});
  it('blocks leaving a dirty form and preserves its draft after a failed save',async()=>{const submit=jest.fn().mockRejectedValue(new Error('Network unavailable'));await render(<ProgramForm userId="user-1" draftKey="test" submitLabel="Save" busy={false} onSubmit={submit}/>);await fireEvent.changeText(screen.getByLabelText('Program name'),'Upper body');await waitFor(()=>expect(jest.mocked(usePreventRemove)).toHaveBeenLastCalledWith(true,expect.any(Function)));await fireEvent.press(screen.getByText('Save'));await waitFor(()=>expect(screen.getByText('Network unavailable')).toBeTruthy());expect(screen.getByDisplayValue('Upper body')).toBeTruthy();});
 });

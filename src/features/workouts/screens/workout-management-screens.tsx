@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useLocalSearchParams, usePreventRemove, useRouter, type Href } from 'expo-router';
@@ -53,6 +54,9 @@ import { AppText } from '@/shared/ui/app-text';
 const styles = StyleSheet.create({
   screen: { padding: 0 }, content: { padding: 20, gap: 16 }, row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, card: { padding: 16, borderWidth: 1, gap: 8 },
+  listHeader: { gap: 16 }, programHeader: { gap: 8 }, programHeadingRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  programActionsRow: { flexDirection: 'row', gap: 8 }, programActionsStack: { gap: 8 },
+  programActionButton: { width: '100%', height: 56 }, programActionPairButton: { flex: 1, minWidth: 0, height: 56 },
   field: { gap: 6, flex: 1 }, input: { borderWidth: 1, borderRadius: 12, minHeight: 48, paddingHorizontal: 14, fontSize: 16 },
   multiline: { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 }, modal: { flex: 1, justifyContent: 'center', padding: 20 },
   modalCard: { maxHeight: '90%', padding: 20, borderRadius: 18, gap: 12 }, tiny: { minWidth: 120, flex: 1 }, error: { color: '#B42318' },
@@ -127,14 +131,33 @@ export function ProgramForm({ initialName = '', initialDescription = '', submitL
       <AppButton label={busy || submitting ? 'Saving...' : saved ? 'Saved' : submitLabel} disabled={busy || submitting || saved} onPress={() => void submit()} />
     </ScrollView>
   );
-}export function WorkoutProgramsScreen() {
+}
+
+export function getWorkoutProgramsLayout(availableWidth: number, fontScale: number = 1) {
+  return {
+    titleAndCreateInline: availableWidth >= 310 * fontScale,
+    workoutActionsInline: availableWidth >= 320 * fontScale,
+  };
+}
+
+export function WorkoutProgramsScreen() {
   const query = useWorkoutPrograms(); const active = useActiveWorkoutSession(); const router = useRouter(); const colors = useColors(); const programs = query.data ?? [];
+  const { fontScale = 1 } = useWindowDimensions();
+  const [programHeaderWidth, setProgramHeaderWidth] = useState(0);
+  const { titleAndCreateInline: canFitTitleAndCreate, workoutActionsInline: canFitWorkoutActions } = getWorkoutProgramsLayout(programHeaderWidth, fontScale);
+  const workoutActionStyle = canFitTitleAndCreate && canFitWorkoutActions ? styles.programActionPairButton : styles.programActionButton;
+  const createButton = <AppButton label="Create" style={canFitTitleAndCreate ? undefined : styles.programActionButton} onPress={() => router.push('/(app)/workouts/new' as Href)} />;
+  const startWorkoutButton = <AppButton style={workoutActionStyle} label="Start workout" labelNumberOfLines={1} onPress={() => router.push('/(app)/workouts/start' as Href)} />;
+  const workoutHistoryButton = <AppButton style={workoutActionStyle} label="Workout history" labelNumberOfLines={1} onPress={() => router.push('/(app)/workouts/history' as Href)} />;
   return <AppScreen style={styles.screen}><FlatList data={programs} keyExtractor={item => item.id} contentContainerStyle={styles.content}
-    ListHeaderComponent={<View style={styles.content}>
-      <View style={styles.row}><AppText variant="title" style={{ flex: 1 }}>Workout programs</AppText><AppButton label="Create" onPress={() => router.push('/(app)/workouts/new' as Href)} /></View>
-      <View style={styles.actions}>
-        <AppButton label="Start workout" onPress={() => router.push('/(app)/workouts/start' as Href)} />
-        <AppButton label="Workout history" onPress={() => router.push('/(app)/workouts/history' as Href)} />
+    ListHeaderComponent={<View style={styles.listHeader}>
+      <View style={styles.programHeader} onLayout={event => setProgramHeaderWidth(event.nativeEvent.layout.width)}>
+        {canFitTitleAndCreate
+          ? <View style={styles.programHeadingRow}><AppText variant="title" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>Workout programs</AppText>{createButton}</View>
+          : <AppText variant="title" numberOfLines={1}>Workout programs</AppText>}
+        {canFitTitleAndCreate
+          ? <View style={canFitWorkoutActions ? styles.programActionsRow : styles.programActionsStack}>{startWorkoutButton}{workoutHistoryButton}</View>
+          : <View style={styles.programActionsStack}>{createButton}{startWorkoutButton}{workoutHistoryButton}</View>}
         {active.data ? <AppButton label="Resume workout" onPress={() => router.push(`/(app)/workouts/active/${active.data!.id}` as Href)} /> : null}
       </View>
       {active.isError ? <State title="Active workout unavailable" message="Could not check whether a workout is in progress." action="Retry" onAction={() => void active.refetch()} /> : null}
