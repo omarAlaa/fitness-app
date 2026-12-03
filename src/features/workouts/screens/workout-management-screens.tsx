@@ -64,9 +64,13 @@ const styles = StyleSheet.create({
   listHeader: { gap: 16 }, programHeader: { gap: 8 }, programHeadingRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   programActionsRow: { flexDirection: 'row', gap: 8 }, programActionsStack: { gap: 8 },
   programActionButton: { width: '100%', height: 56 }, programActionPairButton: { flex: 1, minWidth: 0, height: 56 },
+  exerciseActions: { gap: 8 },
+  exerciseActionButton: { width: '100%', height: 56 },
+  formActions: { flexDirection: 'row', gap: 8 }, formActionButton: { flex: 1, minWidth: 0, height: 56 },
   field: { gap: 6, flex: 1 }, input: { borderWidth: 1, borderRadius: 12, minHeight: 48, paddingHorizontal: 14, fontSize: 16 },
   multiline: { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 }, modal: { flex: 1, justifyContent: 'center', padding: 20 },
-  modalCard: { maxHeight: '90%', padding: 20, borderRadius: 18, gap: 12 }, tiny: { minWidth: 120, flex: 1 }, error: { color: '#B42318' },
+  modalScroll: { flex: 1 }, modalScrollContent: { flexGrow: 1, justifyContent: 'center' },
+  modalCard: { padding: 20, borderRadius: 18, gap: 12 }, tiny: { minWidth: 120, flex: 1 }, error: { color: '#B42318' },
 });
 
 function useColors() { return useAppTheme().colors; }
@@ -292,34 +296,37 @@ function PrescriptionForm({ item, exerciseId, draftKey, busy, onCancel, onRegist
       showError('Saved, but the local draft could not be cleared', cause);
     }
   };
-  if (!ready) return <View style={styles.modal}><View style={[styles.modalCard, { backgroundColor: colors.surface }]}><AppText>Restoring prescription draft…</AppText></View></View>;
+  if (!ready) return <View style={styles.modal}><View style={[styles.modalCard, { backgroundColor: colors.dialogSurface }]}><AppText>Restoring prescription draft…</AppText></View></View>;
   return (
     <KeyboardAvoidingView
       style={styles.modal}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
+        style={styles.modalScroll}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.modalCard, { backgroundColor: colors.surface }]}
+        contentContainerStyle={styles.modalScrollContent}
       >
-        <AppText variant="title">{item ? 'Edit prescription' : 'Add exercise'}</AppText>
-        <View style={styles.row}>
-          <Field label="Sets" value={draft.sets} onChangeText={sets => setDraft(current => ({ ...current, sets }))} keyboardType="numeric" />
-          <Field label="Target reps (optional)" value={draft.reps} onChangeText={reps => setDraft(current => ({ ...current, reps }))} keyboardType="numeric" />
-        </View>
-        <View style={styles.row}>
-          <Field label="Minimum reps (optional)" value={draft.min} onChangeText={min => setDraft(current => ({ ...current, min }))} keyboardType="numeric" />
-          <Field label="Maximum reps (optional)" value={draft.max} onChangeText={max => setDraft(current => ({ ...current, max }))} keyboardType="numeric" />
-        </View>
-        <View style={styles.row}>
-          <Field label="Weight in kg (optional)" value={draft.weight} onChangeText={weight => setDraft(current => ({ ...current, weight }))} keyboardType="decimal-pad" />
-          <Field label="Rest in seconds (optional)" value={draft.rest} onChangeText={rest => setDraft(current => ({ ...current, rest }))} keyboardType="numeric" />
-        </View>
-        <Field label="Notes (optional)" value={draft.notes} onChangeText={notes => setDraft(current => ({ ...current, notes }))} multiline />
-        {storageError || error ? <AppText style={styles.error}>{storageError || error}</AppText> : null}
-        <View style={styles.actions}>
-          <AppButton label="Cancel" disabled={busy || submitting} onPress={cancel} />
-          <AppButton label={busy || submitting ? 'Saving...' : saved ? 'Saved' : 'Save'} disabled={busy || submitting || saved} onPress={() => void submit()} />
+        <View style={[styles.modalCard, { backgroundColor: colors.dialogSurface }]}>
+          <AppText variant="title">{item ? 'Edit prescription' : 'Add exercise'}</AppText>
+          <View style={styles.row}>
+            <Field label="Sets" value={draft.sets} onChangeText={sets => setDraft(current => ({ ...current, sets }))} keyboardType="numeric" />
+            <Field label="Target reps (optional)" value={draft.reps} onChangeText={reps => setDraft(current => ({ ...current, reps }))} keyboardType="numeric" />
+          </View>
+          <View style={styles.row}>
+            <Field label="Minimum reps (optional)" value={draft.min} onChangeText={min => setDraft(current => ({ ...current, min }))} keyboardType="numeric" />
+            <Field label="Maximum reps (optional)" value={draft.max} onChangeText={max => setDraft(current => ({ ...current, max }))} keyboardType="numeric" />
+          </View>
+          <View style={styles.row}>
+            <Field label="Weight in kg (optional)" value={draft.weight} onChangeText={weight => setDraft(current => ({ ...current, weight }))} keyboardType="decimal-pad" />
+            <Field label="Rest in seconds (optional)" value={draft.rest} onChangeText={rest => setDraft(current => ({ ...current, rest }))} keyboardType="numeric" />
+          </View>
+          <Field label="Notes (optional)" value={draft.notes} onChangeText={notes => setDraft(current => ({ ...current, notes }))} multiline />
+          {storageError || error ? <AppText style={styles.error}>{storageError || error}</AppText> : null}
+          <View style={styles.formActions}>
+            <AppButton style={styles.formActionButton} label="Cancel" disabled={busy || submitting} onPress={cancel} />
+            <AppButton style={styles.formActionButton} label={busy || submitting ? 'Saving...' : saved ? 'Saved' : 'Save'} disabled={busy || submitting || saved} onPress={() => void submit()} />
+          </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -337,7 +344,7 @@ export function WorkoutDayBuilderScreen() {
   const exerciseHref = `/(app)/workouts/${programId}/days/${dayId}/exercises` as Href;
   const save = async (value: WorkoutExercisePrescription) => { if (!editing) return; await update.mutateAsync({ itemId: editing.id, input: value, expectedUpdatedAt: editing.updated_at }); setEditing(null); Alert.alert('Prescription saved'); };
   return <AppScreen style={styles.screen}><FlatList data={day.workout_day_exercises} keyExtractor={item => item.id} contentContainerStyle={styles.content} ListHeaderComponent={<View style={styles.row}><AppText variant="title" style={{ flex: 1 }}>{day.name}</AppText><AppButton label="Add exercise" onPress={() => router.push(exerciseHref)} /></View>} ListEmptyComponent={<State title="No exercises yet" message="Add exercises to build this day." action="Choose exercises" onAction={() => router.push(exerciseHref)} />}
-    renderItem={({ item, index }) => <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}><AppText style={{ fontWeight: '700' }}>{item.exercise?.name ?? 'Exercise'}</AppText>{item.exercise?.description ? <AppText variant="caption">{item.exercise.description}</AppText> : null}<AppText variant="caption">{item.sets} sets | {item.target_reps_min != null ? `${item.target_reps_min}-${item.target_reps_max} reps` : item.target_reps != null ? `${item.target_reps} reps` : 'Reps not set'}{item.target_weight_kg != null ? ` | ${item.target_weight_kg} kg` : ''}{item.rest_seconds != null ? ` | ${item.rest_seconds}s rest` : ''}</AppText>{item.notes ? <AppText>{item.notes}</AppText> : null}<View style={styles.actions}><AppButton label="Edit" onPress={() => setEditing(item)} /><AppButton label="Move up" disabled={index === 0 || reorder.isPending} onPress={() => void reorder.mutateAsync({ dayId, orderedItemIds: swap(day.workout_day_exercises.map(row => row.id), index, index - 1), expectedUpdatedAt: day.updated_at }).catch(error => showError('Could not reorder exercises', error))} /><AppButton label="Move down" disabled={index === day.workout_day_exercises.length - 1 || reorder.isPending} onPress={() => void reorder.mutateAsync({ dayId, orderedItemIds: swap(day.workout_day_exercises.map(row => row.id), index, index + 1), expectedUpdatedAt: day.updated_at }).catch(error => showError('Could not reorder exercises', error))} /><AppButton label="Remove" disabled={remove.isPending} onPress={() => Alert.alert('Remove exercise?', 'This removes it from the workout day.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => void remove.mutateAsync(item.id).then(() => Alert.alert('Exercise removed')).catch(error => showError('Could not remove exercise', error)) }])} /></View></View>} />
+    renderItem={({ item, index }) => <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}><AppText style={{ fontWeight: '700' }}>{item.exercise?.name ?? 'Exercise'}</AppText>{item.exercise?.description ? <AppText variant="caption">{item.exercise.description}</AppText> : null}<AppText variant="caption">{item.sets} sets | {item.target_reps_min != null ? `${item.target_reps_min}-${item.target_reps_max} reps` : item.target_reps != null ? `${item.target_reps} reps` : 'Reps not set'}{item.target_weight_kg != null ? ` | ${item.target_weight_kg} kg` : ''}{item.rest_seconds != null ? ` | ${item.rest_seconds}s rest` : ''}</AppText>{item.notes ? <AppText>{item.notes}</AppText> : null}<View style={styles.exerciseActions}><AppButton style={styles.exerciseActionButton} label="Edit" labelNumberOfLines={1} onPress={() => setEditing(item)} /><AppButton style={styles.exerciseActionButton} label="Move up" labelNumberOfLines={1} disabled={index === 0 || reorder.isPending} onPress={() => void reorder.mutateAsync({ dayId, orderedItemIds: swap(day.workout_day_exercises.map(row => row.id), index, index - 1), expectedUpdatedAt: day.updated_at }).catch(error => showError('Could not reorder exercises', error))} /><AppButton style={styles.exerciseActionButton} label="Move down" labelNumberOfLines={1} disabled={index === day.workout_day_exercises.length - 1 || reorder.isPending} onPress={() => void reorder.mutateAsync({ dayId, orderedItemIds: swap(day.workout_day_exercises.map(row => row.id), index, index + 1), expectedUpdatedAt: day.updated_at }).catch(error => showError('Could not reorder exercises', error))} /><AppButton style={styles.exerciseActionButton} label="Remove" labelNumberOfLines={1} disabled={remove.isPending} onPress={() => Alert.alert('Remove exercise?', 'This removes it from the workout day.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => void remove.mutateAsync(item.id).then(() => Alert.alert('Exercise removed')).catch(error => showError('Could not remove exercise', error)) }])} /></View></View>} />
     <Modal visible={Boolean(editing)} transparent animationType="slide" onRequestClose={() => cancelPrescriptionRef.current?.()}>{editing ? <PrescriptionForm draftKey={editing.id} item={editing} exerciseId={editing.exercise_id} busy={update.isPending} onCancel={() => setEditing(null)} onRegisterCancel={registerPrescriptionCancel} onSave={save} /> : null}</Modal>
   </AppScreen>;
 }
