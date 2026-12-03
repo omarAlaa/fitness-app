@@ -1,6 +1,7 @@
 export const lightColors = {
   background: "#F7F8FA",
   surface: "#FFFFFF",
+  dialogSurface: "#E8F3EF",
   text: "#17212B",
   mutedText: "#657381",
   border: "#DCE2E8",
@@ -12,6 +13,7 @@ export const lightColors = {
 export const darkColors = {
   background: "#101815",
   surface: "#19231F",
+  dialogSurface: "#263A31",
   text: "#F0F5F2",
   mutedText: "#A7B5AD",
   border: "#34423B",
