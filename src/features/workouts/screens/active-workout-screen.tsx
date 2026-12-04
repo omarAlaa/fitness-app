@@ -10,6 +10,8 @@ import {
   StyleSheet,
   TextInput,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import { useLocalSearchParams, usePreventRemove, useRouter, type Href } from 'expo-router';
 import { useNetworkState } from 'expo-network';
@@ -48,13 +50,22 @@ const styles = StyleSheet.create({
   section: { gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  stackedActions: { gap: 8 },
+  stackedActionButton: { width: '100%', height: 48 },
+  navigationActions: { width: 128, gap: 8 },
+  equalActions: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  equalActionButton: { flex: 1, minWidth: 0, minHeight: 48 },
+  timerControls: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
   card: { padding: 16, borderWidth: 1, borderRadius: 14, gap: 10 },
   field: { flex: 1, minWidth: 84, gap: 5 },
   input: { minHeight: 46, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 16 },
   error: { color: '#B42318' },
-  timer: { fontSize: 32, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  timer: { fontSize: 32, lineHeight: 40, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'center', flexShrink: 1 },
   modal: { flex: 1, justifyContent: 'center', padding: 20 },
   modalCard: { maxHeight: '90%', padding: 20, borderRadius: 18, gap: 12 },
+  modalField: { flex: 0, minWidth: 0 },
+  modalActions: { gap: 8 },
+  modalActionButton: { width: '100%', height: 48 },
 });
 
 const WorkoutClockContext = createContext<number | null>(null);
@@ -286,18 +297,19 @@ export function ActiveWorkoutScreen() {
 
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <AppText style={{ fontWeight: '700' }}>{paused ? 'Workout paused' : 'Workout in progress'}</AppText>
-            <View style={styles.actions}>
+            <View style={styles.stackedActions}>
               {paused ? (
-                <AppButton label={resumeWorkoutMutation.isPending ? 'Resuming…' : 'Resume workout'} disabled={resumeWorkoutMutation.isPending} onPress={() => void resumeWorkout()} />
+                <AppButton style={styles.stackedActionButton} label={resumeWorkoutMutation.isPending ? 'Resuming…' : 'Resume workout'} disabled={resumeWorkoutMutation.isPending} onPress={() => void resumeWorkout()} />
               ) : (
-                <AppButton label={pauseWorkoutMutation.isPending ? 'Pausing…' : 'Pause workout'} disabled={pauseWorkoutMutation.isPending} onPress={() => void pauseWorkout()} />
+                <AppButton style={styles.stackedActionButton} label={pauseWorkoutMutation.isPending ? 'Pausing…' : 'Pause workout'} disabled={pauseWorkoutMutation.isPending} onPress={() => void pauseWorkout()} />
               )}
               <AppButton
+                style={styles.stackedActionButton}
                 label="Finish workout"
                 disabled={finishMutation.isPending || cancelMutation.isPending || !finishNotesDraft.ready}
                 onPress={() => { setFinishError(''); setFinishModalOpen(true); }}
               />
-              <AppButton label="Cancel workout" disabled={cancelMutation.isPending || finishMutation.isPending} onPress={cancelWorkout} />
+              <AppButton style={styles.stackedActionButton} label="Cancel workout" disabled={cancelMutation.isPending || finishMutation.isPending} onPress={cancelWorkout} />
             </View>
           </View>
 
@@ -443,9 +455,9 @@ function ActiveExercise({
     <View style={styles.section}>
       <View style={styles.row}>
         <AppText variant="title" style={{ flex: 1 }}>Exercise {currentIndex + 1} of {visibleExercises.length}</AppText>
-        <View style={styles.actions}>
-          <AppButton label="Previous" disabled={!exerciseSelection.ready || currentIndex <= 0} onPress={() => exerciseSelection.setValue(visibleExercises[currentIndex - 1]!.id)} />
-          <AppButton label="Next" disabled={!exerciseSelection.ready || currentIndex >= visibleExercises.length - 1} onPress={() => exerciseSelection.setValue(visibleExercises[currentIndex + 1]!.id)} />
+        <View style={styles.navigationActions}>
+          <AppButton style={styles.stackedActionButton} label="Previous" disabled={!exerciseSelection.ready || currentIndex <= 0} onPress={() => exerciseSelection.setValue(visibleExercises[currentIndex - 1]!.id)} />
+          <AppButton style={styles.stackedActionButton} label="Next" disabled={!exerciseSelection.ready || currentIndex >= visibleExercises.length - 1} onPress={() => exerciseSelection.setValue(visibleExercises[currentIndex + 1]!.id)} />
         </View>
       </View>
       {exerciseSelection.storageError ? (
@@ -499,9 +511,9 @@ function ActiveExercise({
         {workoutPaused ? <AppText variant="caption">Resume the workout to log or edit sets.</AppText> : null}
       </View>
 
-      <View style={styles.actions}>
-        <AppButton label="Skip exercise" disabled={workoutPaused || skipExercise.isPending} onPress={() => void skipCurrentExercise()} />
-        <AppButton label="Replace exercise" disabled={workoutPaused || replaceExercise.isPending} onPress={() => onReplace(currentExercise, replaceCurrentExercise)} />
+      <View style={styles.equalActions}>
+        <AppButton style={styles.equalActionButton} label="Skip exercise" disabled={workoutPaused || skipExercise.isPending} onPress={() => void skipCurrentExercise()} />
+        <AppButton style={styles.equalActionButton} label="Replace exercise" disabled={workoutPaused || replaceExercise.isPending} onPress={() => onReplace(currentExercise, replaceCurrentExercise)} />
       </View>
     </View>
   );
@@ -567,7 +579,7 @@ function RestTimer({
         <AppText variant="caption">The timer is paused with the workout and will resume with it.</AppText>
       ) : (
         <>
-          <View style={styles.row}>
+          <View style={styles.timerControls}>
             <Field
               label="Rest duration (seconds)"
               value={restDuration.value}
@@ -760,19 +772,22 @@ function WorkoutSetCard({
       </View>
       <Field label="Set notes (optional)" value={draft.value.notes} onChangeText={(value) => updateDraft('notes', value)} disabled={!draft.ready || disabled || saving} />
       {error ? <AppText accessibilityRole="alert" style={styles.error}>{error}</AppText> : null}
-      <View style={styles.actions}>
+      <View style={styles.stackedActions}>
         <AppButton
+          style={styles.stackedActionButton}
           label={saving ? 'Saving…' : set.is_completed ? 'Save as incomplete' : 'Save progress'}
           disabled={!draft.ready || disabled || saving || isOffline}
           onPress={() => void save(false)}
         />
         <AppButton
+          style={styles.stackedActionButton}
           label={saving ? 'Saving…' : set.is_completed ? 'Update completed set' : 'Mark set complete'}
           disabled={!draft.ready || disabled || saving || isOffline}
           onPress={() => void save(true)}
         />
         {failedInput ? (
           <AppButton
+            style={styles.stackedActionButton}
             label="Retry failed set save"
             disabled={!draft.ready || disabled || saving || isOffline}
             onPress={() => void save(failedInput.isCompleted, failedInput)}
@@ -807,11 +822,17 @@ function FinishWorkoutModal({
         <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
           <AppText variant="title">Finish workout?</AppText>
           <AppText>Review your optional notes. Finishing cannot be undone.</AppText>
-          <Field label="Workout notes (optional)" value={notes} onChangeText={onNotesChange} multiline />
+          <Field
+            label="Workout notes (optional)"
+            value={notes}
+            onChangeText={onNotesChange}
+            multiline
+            containerStyle={styles.modalField}
+          />
           {error ? <AppText accessibilityRole="alert" style={styles.error}>{error}</AppText> : null}
-          <View style={styles.actions}>
-            <AppButton label="Keep working out" disabled={busy} onPress={onCancel} />
-            <AppButton label={busy ? 'Finishing…' : 'Finish and save'} disabled={busy} onPress={onFinish} />
+          <View style={styles.modalActions}>
+            <AppButton style={styles.modalActionButton} label="Keep working out" disabled={busy} onPress={onCancel} />
+            <AppButton style={styles.modalActionButton} label={busy ? 'Finishing…' : 'Finish and save'} disabled={busy} onPress={onFinish} />
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -934,6 +955,7 @@ function Field({
   keyboardType = 'default',
   multiline = false,
   disabled = false,
+  containerStyle,
 }: {
   label: string;
   value: string;
@@ -941,10 +963,11 @@ function Field({
   keyboardType?: 'default' | 'number-pad' | 'decimal-pad';
   multiline?: boolean;
   disabled?: boolean;
+  containerStyle?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useAppTheme();
   return (
-    <View style={styles.field}>
+    <View style={[styles.field, containerStyle]}>
       <AppText variant="caption">{label}</AppText>
       <TextInput
         accessibilityLabel={label}
