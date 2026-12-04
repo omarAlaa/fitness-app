@@ -819,7 +819,7 @@ function FinishWorkoutModal({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
       <KeyboardAvoidingView style={styles.modal} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
+        <View style={[styles.modalCard, { backgroundColor: colors.dialogSurface }]}>
           <AppText variant="title">Finish workout?</AppText>
           <AppText>Review your optional notes. Finishing cannot be undone.</AppText>
           <Field

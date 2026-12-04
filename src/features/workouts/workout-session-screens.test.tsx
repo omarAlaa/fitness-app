@@ -169,7 +169,7 @@ jest.mock('@/features/exercises/exercise-queries', () => ({
 }));
 jest.mock('@/shared/theme/theme-provider', () => ({
   useAppTheme: () => ({
-    colors: { background: '#fff', surface: '#fff', text: '#111', mutedText: '#666', border: '#ddd', primary: '#176B55', onPrimary: '#fff', danger: '#b00' },
+    colors: { background: '#fff', surface: '#fff', dialogSurface: '#E8F3EF', text: '#111', mutedText: '#666', border: '#ddd', primary: '#176B55', onPrimary: '#fff', danger: '#b00' },
     spacing: { lg: 24 },
     radius: { md: 12, lg: 18, pill: 999 },
   }),
