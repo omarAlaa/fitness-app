@@ -75,5 +75,6 @@ export function getAllowedUnits(type: BodyMeasurementType): string[] {
 
 export function getDefaultUnit(type: BodyMeasurementType, unitSystem: 'metric' | 'imperial'): string {
   if (type === 'body_fat') return '%';
+  if (type === 'weight') return unitSystem === 'imperial' ? 'lb' : 'kg';
   return unitSystem === 'imperial' ? 'in' : 'cm';
 }

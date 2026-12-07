@@ -60,7 +60,11 @@ jest.mock('@/features/progress/progress-queries', () => {
     useProgressMutations: () => ({
       createGoal: { mutate: jest.fn(), error: null, isPending: false },
       updateGoal: { mutate: jest.fn(), error: null, isPending: false },
+      createMeasurement: { mutate: jest.fn(), error: null, isPending: false },
+      updateMeasurement: { mutate: jest.fn(), error: null, isPending: false },
+      deleteMeasurement: { mutate: jest.fn(), error: null, isPending: false },
     }),
+    useBodyMeasurement: () => ({ data: null, isPending: false, isError: false, refetch: jest.fn() }),
     useProgressSummary: () => ({
       data: {
         totalCompletedWorkouts: 12,
@@ -145,6 +149,7 @@ import { Platform } from 'react-native';
 import { ProgressDashboardScreen } from '@/features/progress/screens/progress-dashboard-screen';
 import { ExerciseProgressSelectionScreen } from '@/features/progress/screens/exercise-progress-screen';
 import { EditGoalScreen, NewGoalScreen } from '@/features/progress/screens/goal-screens';
+import { NewMeasurementScreen } from '@/features/progress/screens/measurement-screens';
 import { ThemeProvider } from '@/shared/theme/theme-provider';
 
 beforeEach(() => {
@@ -358,5 +363,49 @@ describe('goal creation screen', () => {
     expect(screen.getByText('Maximum repetitions')).toBeTruthy();
     expect(screen.getByText('Estimated 1RM (kg)')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Create goal' }).props.accessibilityState.disabled).toBe(false);
+  });
+});
+
+describe('measurement creation screen', () => {
+  it('keeps save disabled until a valid value is entered and clears it when the type changes', async () => {
+    const user = userEvent.setup();
+    const screen = await render(
+      <ThemeProvider>
+        <NewMeasurementScreen />
+      </ThemeProvider>,
+    );
+    const saveButton = () => screen.getByRole('button', { name: 'Save measurement' });
+
+    expect(saveButton().props.accessibilityState.disabled).toBe(true);
+
+    await user.type(screen.getByLabelText('Measurement value'), '70');
+    await waitFor(() => {
+      expect(saveButton().props.accessibilityState.disabled).toBe(false);
+    });
+
+    await user.press(screen.getByRole('radio', { name: 'Waist' }));
+
+    expect(screen.getByLabelText('Measurement value').props.value).toBe('');
+    await waitFor(() => {
+      expect(saveButton().props.accessibilityState.disabled).toBe(true);
+    });
+  });
+
+  it('uses a date picker instead of allowing manual date entry', async () => {
+    const user = userEvent.setup();
+    const screen = await render(
+      <ThemeProvider>
+        <NewMeasurementScreen />
+      </ThemeProvider>,
+    );
+
+    await user.press(screen.getByRole('button', { name: 'Measurement date' }));
+    await user.press(screen.getByLabelText('Mock date picker'));
+    await user.press(screen.getByText('Set date'));
+
+    expect(screen.getByRole('button', { name: 'Measurement date' }).props.accessibilityValue).toEqual({
+      text: '2026-01-02',
+    });
+    expect(screen.queryByPlaceholderText('YYYY-MM-DD')).toBeNull();
   });
 });

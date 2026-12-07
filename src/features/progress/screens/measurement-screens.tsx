@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, FlatList, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm, useWatch } from 'react-hook-form';
+import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 
 import { useProfile } from '@/features/profile/profile-queries';
 import { LineChart } from '@/features/progress/components/progress-charts';
@@ -30,6 +31,22 @@ import { AppText } from '@/shared/ui/app-text';
 const measurementTypes: BodyMeasurementType[] = [
   'weight', 'body_fat', 'chest', 'waist', 'hips', 'arms', 'thighs', 'height',
 ];
+
+function getDateKey(value: string): string {
+  return value.slice(0, 10);
+}
+
+function parseDateKey(value: string): Date {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function formatDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 export function MeasurementHistoryScreen() {
   const router = useRouter();
@@ -186,11 +203,12 @@ function MeasurementForm({ mode }: { mode: 'create' | 'edit' }) {
 
   const form = useForm<MeasurementFormValues>({
     resolver: zodResolver(measurementFormSchema),
+    mode: 'onChange',
     defaultValues: {
       measurementType: 'weight',
       value: 0,
       unit: getDefaultUnit('weight', profile.data?.unit_system ?? 'metric'),
-      measuredAt: new Date().toISOString(),
+      measuredAt: formatDateKey(new Date()),
       ...(mode === 'edit' ? { measurementId: measurementId ?? '' } : {}),
     },
   });
@@ -295,8 +313,13 @@ function MeasurementForm({ mode }: { mode: 'create' | 'edit' }) {
                     accessibilityState={{ checked: field.value === item }}
                     onPress={() => {
                       field.onChange(item);
+                      form.setValue('value', 0, { shouldValidate: true, shouldDirty: true });
                       const allowed = getAllowedUnits(item);
-                      form.setValue('unit', allowed.includes(form.getValues('unit')) ? form.getValues('unit') : allowed[0]);
+                      form.setValue(
+                        'unit',
+                        allowed.includes(form.getValues('unit')) ? form.getValues('unit') : allowed[0],
+                        { shouldValidate: true, shouldDirty: true },
+                      );
                     }}
                     style={[
                       styles.chip,
@@ -375,13 +398,7 @@ function MeasurementForm({ mode }: { mode: 'create' | 'edit' }) {
           render={({ field }) => (
             <View style={styles.formField}>
               <AppText>Measurement date</AppText>
-              <TextInput
-                accessibilityLabel="Measurement date"
-                placeholder="YYYY-MM-DD"
-                value={field.value.length === 10 ? field.value : field.value.slice(0, 10)}
-                onChangeText={field.onChange}
-                style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.sm }]}
-              />
+              <MeasurementDateField value={field.value} onChange={field.onChange} />
               {form.formState.errors.measuredAt ? (
                 <AppText accessibilityRole="alert" style={{ color: colors.danger }}>{form.formState.errors.measuredAt.message}</AppText>
               ) : null}
@@ -400,7 +417,11 @@ function MeasurementForm({ mode }: { mode: 'create' | 'edit' }) {
             ? 'Saving...'
             : mode === 'create' ? 'Save measurement' : 'Update measurement'}
           onPress={() => void submit()}
-          disabled={mutations.createMeasurement.isPending || mutations.updateMeasurement.isPending}
+          disabled={
+            !form.formState.isValid
+            || mutations.createMeasurement.isPending
+            || mutations.updateMeasurement.isPending
+          }
         />
         {mode === 'edit' ? (
           <AppButton label="Delete measurement" onPress={confirmDelete} disabled={mutations.deleteMeasurement.isPending} />
@@ -410,6 +431,93 @@ function MeasurementForm({ mode }: { mode: 'create' | 'edit' }) {
         ) : null}
       </ScrollView>
     </AppScreen>
+  );
+}
+
+function MeasurementDateField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const { colors, radius, spacing } = useAppTheme();
+  const [isOpen, setIsOpen] = useState(false);
+  const [draftDate, setDraftDate] = useState<Date>(() => parseDateKey(getDateKey(value)));
+  const selectedDate = parseDateKey(getDateKey(value));
+  const closePicker = () => setIsOpen(false);
+
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Measurement date"
+        accessibilityValue={{ text: getDateKey(value) }}
+        onPress={() => {
+          setDraftDate(selectedDate);
+          setIsOpen(true);
+        }}
+        style={[
+          styles.dateSelector,
+          { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.sm },
+        ]}
+      >
+        <AppText style={{ color: colors.text }}>{selectedDate.toLocaleDateString()}</AppText>
+        <AppText style={{ color: colors.primary, fontWeight: '700' }}>Choose date</AppText>
+      </Pressable>
+      {Platform.OS === 'android' && isOpen ? (
+        <DateTimePicker
+          value={draftDate}
+          mode="date"
+          presentation="dialog"
+          positiveButton={{ label: 'Select' }}
+          negativeButton={{ label: 'Cancel' }}
+          accentColor={colors.primary}
+          onValueChange={(_event, date) => {
+            onChange(formatDateKey(date));
+            closePicker();
+          }}
+          onDismiss={closePicker}
+        />
+      ) : null}
+      {Platform.OS === 'ios' ? (
+        <Modal visible={isOpen} transparent animationType="slide" onRequestClose={closePicker}>
+          <View style={styles.modalRoot}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close measurement date picker"
+              onPress={closePicker}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              style={[
+                styles.datePickerPanel,
+                {
+                  backgroundColor: colors.surface,
+                  borderTopLeftRadius: radius.lg,
+                  borderTopRightRadius: radius.lg,
+                  paddingBottom: spacing.lg,
+                },
+              ]}
+            >
+              <AppText variant="title">Measurement date</AppText>
+              <DateTimePicker
+                value={draftDate}
+                mode="date"
+                display="inline"
+                accentColor={colors.primary}
+                onValueChange={(_event, date) => setDraftDate(date)}
+              />
+              <View style={styles.datePickerActions}>
+                <AppButton label="Cancel" onPress={closePicker} style={styles.datePickerAction} />
+                <AppButton
+                  label="Set date"
+                  onPress={() => {
+                    onChange(formatDateKey(draftDate));
+                    closePicker();
+                  }}
+                  style={styles.datePickerAction}
+                />
+              </View>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+    </>
   );
 }
 
@@ -427,6 +535,11 @@ const styles = StyleSheet.create({
   formContent: { padding: 20, paddingBottom: 40 },
   formField: { gap: 8 },
   input: { minHeight: 48, borderWidth: 1, fontSize: 16, paddingHorizontal: 12 },
+  dateSelector: { minHeight: 48, borderWidth: 1, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  modalRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  datePickerPanel: { padding: 20, gap: 12 },
+  datePickerActions: { flexDirection: 'row', gap: 12 },
+  datePickerAction: { flex: 1 },
   unitRow: { flexDirection: 'row', gap: 8 },
   unit: { flex: 1, minHeight: 48, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
 });
