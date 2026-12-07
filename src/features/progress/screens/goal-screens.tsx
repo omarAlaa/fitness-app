@@ -302,13 +302,14 @@ export function GoalDetailScreen() {
         ) : null}
         <View style={styles.actions}>
           <AppButton
+            style={styles.detailActionButton}
             label="Edit goal"
             onPress={() => router.push({
               pathname: '/(app)/progress/goals/[goalId]/edit',
               params: { goalId: goal.id },
             } as unknown as Href)}
           />
-          <AppButton label="Delete goal" onPress={confirmDelete} disabled={mutations.deleteGoal.isPending} />
+          <AppButton style={styles.detailActionButton} label="Delete goal" onPress={confirmDelete} disabled={mutations.deleteGoal.isPending} />
         </View>
       </ScrollView>
     </AppScreen>
@@ -359,7 +360,7 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
   const [exercisePickerOpen, setExercisePickerOpen] = useState(false);
   const form = useForm<GoalFormValues>({
     resolver: zodResolver(goalFormSchema),
-    mode: mode === 'create' ? 'onChange' : 'onSubmit',
+    mode: 'onChange',
     defaultValues: {
       goalId: goalId ?? undefined,
       goalType: 'workout_count',
@@ -790,7 +791,7 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
             render={({ field }) => (
               <View style={styles.formField}>
                 <AppText>Status</AppText>
-                <View style={styles.statusRow}>
+                <View style={styles.statusGrid}>
                   {(['active', 'paused', 'archived', 'completed'] as const).map((item) => (
                     <Pressable
                       key={item}
@@ -799,13 +800,14 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
                       onPress={() => field.onChange(item)}
                       style={[
                         styles.statusFilter,
+                        styles.statusGridOption,
                         {
                           backgroundColor: field.value === item ? colors.primary : colors.surface,
                           borderColor: field.value === item ? colors.primary : colors.border,
                         },
                       ]}
                     >
-                      <AppText style={{ color: field.value === item ? colors.onPrimary : colors.text, fontWeight: '700' }}>{item}</AppText>
+                      <AppText numberOfLines={1} style={{ color: field.value === item ? colors.onPrimary : colors.text, fontWeight: '700' }}>{item}</AppText>
                     </Pressable>
                   ))}
                 </View>
@@ -827,7 +829,7 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
           onPress={() => void submit()}
           disabled={mutations.createGoal.isPending
             || mutations.updateGoal.isPending
-            || (mode === 'create' && !form.formState.isValid)}
+            || !form.formState.isValid}
         />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -950,7 +952,9 @@ const styles = StyleSheet.create({
   headingCopy: { flex: 1, gap: 2 },
   createButton: { width: 48, height: 48, paddingHorizontal: 0, borderRadius: 10 },
   statusRow: { flexDirection: 'row', gap: 8 },
+  statusGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   statusFilter: { flex: 1, minHeight: 44, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  statusGridOption: { flexBasis: '48%', flexGrow: 1, minWidth: 0, paddingHorizontal: 8 },
   statusFilterLabel: { fontWeight: '600' },
   goalCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
   goalCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
@@ -961,7 +965,8 @@ const styles = StyleSheet.create({
   detailHeader: { gap: 4 },
   detailCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
   detailProgress: { fontSize: 18, fontWeight: '700' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  actions: { flexDirection: 'row', gap: 8 },
+  detailActionButton: { flex: 1, minWidth: 0 },
   formKeyboardView: { flex: 1 },
   formScrollView: { flex: 1, width: '100%' },
   formContent: { flexGrow: 1, padding: 20, paddingBottom: 40 },

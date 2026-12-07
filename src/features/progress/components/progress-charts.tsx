@@ -76,11 +76,14 @@ export function LineChart({
   }
   const chartWidth = Math.max(260, values.length * 44);
   const chartHeight = 180;
+  const horizontalPadding = 32;
   const max = Math.max(...values, 1);
   const min = Math.min(...values, 0);
   const range = Math.max(max - min, 1);
   const points = values.map((value, index) => {
-    const x = 18 + index * ((chartWidth - 36) / Math.max(1, values.length - 1));
+    const x = values.length === 1
+      ? chartWidth / 2
+      : horizontalPadding + index * ((chartWidth - horizontalPadding * 2) / (values.length - 1));
     const y = 150 - ((value - min) / range) * 130;
     return { x, y, value };
   });
@@ -89,7 +92,14 @@ export function LineChart({
     <View accessibilityRole="image" accessibilityLabel={label}>
       <ScrollView horizontal showsHorizontalScrollIndicator accessibilityLabel={label}>
         <Svg width={chartWidth} height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`}>
-          <Line x1="18" y1="150" x2={chartWidth - 18} y2="150" stroke={colors.border} strokeWidth="1" />
+          <Line
+            x1={horizontalPadding}
+            y1="150"
+            x2={chartWidth - horizontalPadding}
+            y2="150"
+            stroke={colors.border}
+            strokeWidth="1"
+          />
           {points.map((point, index) => (
             <Circle key={index} cx={point.x} cy={point.y} r="4" fill={colors.primary} />
           ))}

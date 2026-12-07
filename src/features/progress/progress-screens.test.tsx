@@ -1,9 +1,10 @@
 /* eslint-disable import/first */
 const mockRouterPush = jest.fn();
+const mockRouteParams: { goalId?: string } = {};
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockRouterPush, replace: jest.fn(), back: jest.fn() }),
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => mockRouteParams,
 }));
 
 jest.mock('@/features/exercises/exercise-queries', () => ({
@@ -39,61 +40,78 @@ jest.mock('@/features/profile/profile-queries', () => ({
   }),
 }));
 
-jest.mock('@/features/progress/progress-queries', () => ({
-  useProgressMutations: () => ({
-    createGoal: { mutate: jest.fn(), error: null, isPending: false },
-    updateGoal: { mutate: jest.fn(), error: null, isPending: false },
-  }),
-  useProgressSummary: () => ({
-    data: {
-      totalCompletedWorkouts: 12,
-      activeTrainingDays: 8,
-      totalDurationSeconds: 36000,
-      averageDurationSeconds: 3000,
-      completedSetCount: 96,
-      weightedVolumeKg: 12000,
-    },
-    isPending: false,
-    isError: false,
-    isRefetching: false,
-    refetch: jest.fn(),
-  }),
-  useActivityByPeriod: () => ({
-    data: [],
-    isPending: false,
-    isError: false,
-    isRefetching: false,
-    refetch: jest.fn(),
-  }),
-  usePersonalRecords: () => ({
-    data: [],
-    isPending: false,
-    isError: false,
-    refetch: jest.fn(),
-  }),
-  useFitnessGoalsProgress: () => ({
-    data: [],
-    isPending: false,
-    isError: false,
-    isRefetching: false,
-    refetch: jest.fn(),
-  }),
-  useAllGoalProgress: () => ({
-    data: [],
-    isPending: false,
-    isError: false,
-    refetch: jest.fn(),
-  }),
-  useInfiniteBodyMeasurements: () => ({
-    data: { pages: [{ items: [], nextCursor: null }] },
-    isPending: false,
-    isError: false,
-    isRefetching: false,
-    isFetchingNextPage: false,
-    hasNextPage: false,
-    refetch: jest.fn(),
-  }),
-}));
+jest.mock('@/features/progress/progress-queries', () => {
+  const goals = [{
+    id: '40000000-0000-4000-8000-000000000002',
+    title: 'Complete workouts',
+    goal_type: 'workout_count',
+    target_value: 10,
+    target_unit: 'workouts',
+    start_date: '2026-01-01',
+    target_date: null,
+    exercise_id: null,
+    exercise_slug_snapshot: null,
+    body_measurement_type: null,
+    target_direction: null,
+    status: 'active',
+  }];
+
+  return {
+    useProgressMutations: () => ({
+      createGoal: { mutate: jest.fn(), error: null, isPending: false },
+      updateGoal: { mutate: jest.fn(), error: null, isPending: false },
+    }),
+    useProgressSummary: () => ({
+      data: {
+        totalCompletedWorkouts: 12,
+        activeTrainingDays: 8,
+        totalDurationSeconds: 36000,
+        averageDurationSeconds: 3000,
+        completedSetCount: 96,
+        weightedVolumeKg: 12000,
+      },
+      isPending: false,
+      isError: false,
+      isRefetching: false,
+      refetch: jest.fn(),
+    }),
+    useActivityByPeriod: () => ({
+      data: [],
+      isPending: false,
+      isError: false,
+      isRefetching: false,
+      refetch: jest.fn(),
+    }),
+    usePersonalRecords: () => ({
+      data: [],
+      isPending: false,
+      isError: false,
+      refetch: jest.fn(),
+    }),
+    useFitnessGoalsProgress: () => ({
+      data: goals,
+      isPending: false,
+      isError: false,
+      isRefetching: false,
+      refetch: jest.fn(),
+    }),
+    useAllGoalProgress: () => ({
+      data: [],
+      isPending: false,
+      isError: false,
+      refetch: jest.fn(),
+    }),
+    useInfiniteBodyMeasurements: () => ({
+      data: { pages: [{ items: [], nextCursor: null }] },
+      isPending: false,
+      isError: false,
+      isRefetching: false,
+      isFetchingNextPage: false,
+      hasNextPage: false,
+      refetch: jest.fn(),
+    }),
+  };
+});
 
 jest.mock('@expo/ui/community/datetime-picker', () => {
   const React = jest.requireActual<typeof import('react')>('react');
@@ -121,15 +139,16 @@ jest.mock('@expo/ui/community/datetime-picker', () => {
   };
 });
 
-import { fireEvent, render, userEvent } from '@testing-library/react-native';
+import { fireEvent, render, userEvent, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
 import { ProgressDashboardScreen } from '@/features/progress/screens/progress-dashboard-screen';
 import { ExerciseProgressSelectionScreen } from '@/features/progress/screens/exercise-progress-screen';
-import { NewGoalScreen } from '@/features/progress/screens/goal-screens';
+import { EditGoalScreen, NewGoalScreen } from '@/features/progress/screens/goal-screens';
 import { ThemeProvider } from '@/shared/theme/theme-provider';
 
 beforeEach(() => {
+  delete mockRouteParams.goalId;
   Object.defineProperty(Platform, 'OS', { configurable: true, value: 'ios' });
 });
 
@@ -275,6 +294,43 @@ describe('goal creation screen', () => {
 
     expect(screen.getByLabelText('Goal start date').props.accessibilityValue).toEqual({
       text: '2026-01-02',
+    });
+  });
+
+  describe('goal editing screen', () => {
+    beforeEach(() => {
+      mockRouteParams.goalId = '40000000-0000-4000-8000-000000000002';
+    });
+
+    it('disables update while required values are missing', async () => {
+      const user = userEvent.setup();
+      const screen = await render(
+        <ThemeProvider>
+          <EditGoalScreen />
+        </ThemeProvider>,
+      );
+      const updateButton = () => screen.getByRole('button', { name: 'Update goal' });
+      const titleInput = screen.getByLabelText('Goal title');
+
+      await waitFor(() => {
+        expect(updateButton().props.accessibilityState.disabled).toBe(false);
+      });
+
+      await user.clear(titleInput);
+
+      await waitFor(() => {
+        expect(updateButton().props.accessibilityState.disabled).toBe(true);
+      });
+    });
+
+    it('keeps status options on a single line', async () => {
+      const screen = await render(
+        <ThemeProvider>
+          <EditGoalScreen />
+        </ThemeProvider>,
+      );
+
+      expect(screen.getByText('completed').props.numberOfLines).toBe(1);
     });
   });
 

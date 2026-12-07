@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react-native';
 
 import type { ExerciseHistoryPoint } from '@/features/progress/progress-types';
-import { ExerciseHistoryChart } from '@/features/progress/components/progress-charts';
+import { ExerciseHistoryChart, LineChart } from '@/features/progress/components/progress-charts';
 import { ThemeProvider } from '@/shared/theme/theme-provider';
 
 const point: ExerciseHistoryPoint = {
@@ -39,5 +39,39 @@ describe('exercise history charts', () => {
 
     expect(screen.getByText('Duration progression')).toBeTruthy();
     expect(screen.getByText('Distance progression')).toBeTruthy();
+  });
+});
+
+describe('line charts', () => {
+  it('keeps the first date label inside the chart bounds', async () => {
+    const screen = await render(
+      <ThemeProvider>
+        <LineChart
+          values={[70, 71]}
+          labels={['12/07/2026', '12/08/2026']}
+          label="Weight trend"
+          formatter={(value) => `${value} kg`}
+        />
+      </ThemeProvider>,
+    );
+
+    const firstDateLabel = screen.container.queryAll((instance) => instance.type === 'RNSVGText')[0];
+    expect(firstDateLabel?.props.x[0]).toBeGreaterThanOrEqual(32);
+  });
+
+  it('centers a single date label below its point', async () => {
+    const screen = await render(
+      <ThemeProvider>
+        <LineChart
+          values={[70]}
+          labels={['12/07/2026']}
+          label="Weight trend"
+          formatter={(value) => `${value} kg`}
+        />
+      </ThemeProvider>,
+    );
+
+    const dateLabel = screen.container.queryAll((instance) => instance.type === 'RNSVGText')[0];
+    expect(dateLabel?.props.x[0]).toBe(130);
   });
 });
