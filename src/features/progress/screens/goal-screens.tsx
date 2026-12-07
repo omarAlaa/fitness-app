@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm, useWatch } from 'react-hook-form';
+import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 
 import { useInfiniteExercises } from '@/features/exercises/exercise-queries';
 import {
@@ -60,6 +61,19 @@ const exerciseGoalMetrics: Record<string, { value: string; label: string }[]> = 
 
 function getDefaultExerciseGoalMetric(performanceType: string | undefined): string {
   return exerciseGoalMetrics[performanceType ?? '']?.[0]?.value ?? 'kg';
+}
+
+function getLocalDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function parseLocalDateKey(value: string | null): Date | null {
+  if (!value) return null;
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year, month - 1, day);
 }
 
 export function GoalListScreen() {
@@ -342,15 +356,17 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
   const { colors, radius, spacing } = useAppTheme();
   const goal = goals.data?.find((item) => item.id === goalId) ?? null;
   const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
+  const [exercisePickerOpen, setExercisePickerOpen] = useState(false);
   const form = useForm<GoalFormValues>({
     resolver: zodResolver(goalFormSchema),
+    mode: mode === 'create' ? 'onChange' : 'onSubmit',
     defaultValues: {
       goalId: goalId ?? undefined,
       goalType: 'workout_count',
       title: '',
       targetValue: null,
       targetUnit: 'workouts',
-      startDate: new Date().toISOString().slice(0, 10),
+      startDate: getLocalDateKey(new Date()),
       targetDate: null,
       exerciseId: null,
       exerciseSlugSnapshot: null,
@@ -427,9 +443,20 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
   }
 
   return (
-    <AppScreen>
-      <ScrollView contentContainerStyle={[styles.formContent, { gap: spacing.md }]}>
-        <AppText variant="title">{mode === 'create' ? 'Create goal' : 'Edit goal'}</AppText>
+    <AppScreen style={styles.screen}>
+      <KeyboardAvoidingView
+        style={styles.formKeyboardView}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScrollView
+          style={styles.formScrollView}
+          contentContainerStyle={[styles.formContent, { gap: spacing.md }]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentInsetAdjustmentBehavior="automatic"
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+        >
+          <AppText variant="title">{mode === 'create' ? 'Create goal' : 'Edit goal'}</AppText>
 
         {mode === 'create' ? (
           <Controller
@@ -448,7 +475,10 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
                         field.onChange(item.value);
                         if (item.value === 'workout_count') form.setValue('targetUnit', 'workouts');
                         if (item.value === 'weekly_training_days') form.setValue('targetUnit', 'days_per_week');
-                        if (item.value === 'weight_target') form.setValue('targetUnit', 'kg');
+                        if (item.value === 'weight_target') {
+                          form.setValue('bodyMeasurementType', 'weight', { shouldValidate: true });
+                          form.setValue('targetUnit', 'kg', { shouldValidate: true });
+                        }
                         if (item.value === 'body_measurement_target') {
                           const measurementType = form.getValues('bodyMeasurementType') ?? 'weight';
                           form.setValue('bodyMeasurementType', measurementType);
@@ -557,7 +587,7 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
             render={({ field }) => (
               <View style={styles.formField}>
                 <AppText>Measurement type</AppText>
-                <View style={styles.statusRow}>
+                <View style={styles.optionGrid}>
                   {(['weight', 'body_fat', 'chest', 'waist', 'hips', 'arms', 'thighs', 'height'] as const).map((item) => (
                     <Pressable
                       key={item}
@@ -568,14 +598,14 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
                         form.setValue('targetUnit', getCanonicalMeasurementUnit(item));
                       }}
                       style={[
-                        styles.statusFilter,
+                        styles.optionChip,
                         {
                           backgroundColor: field.value === item ? colors.primary : colors.surface,
                           borderColor: field.value === item ? colors.primary : colors.border,
                         },
                       ]}
                     >
-                      <AppText style={{ color: field.value === item ? colors.onPrimary : colors.text, fontWeight: '700' }}>{item.replace('_', ' ')}</AppText>
+                      <AppText style={{ color: field.value === item ? colors.onPrimary : colors.text, fontWeight: '700', textAlign: 'center' }}>{item.replace('_', ' ')}</AppText>
                     </Pressable>
                   ))}
                 </View>
@@ -598,31 +628,93 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
                 ) : exercises.isError ? (
                   <ProgressErrorState message="Exercises could not be loaded." onRetry={() => void exercises.refetch()} />
                 ) : (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.exerciseChips}>
-                    {exerciseItems.map((item) => (
-                      <Pressable
-                        key={item.exercise.id}
-                        accessibilityRole="radio"
-                        accessibilityState={{ checked: field.value === item.exercise.id }}
-                        onPress={() => {
-                          field.onChange(item.exercise.id);
-                          setSelectedExerciseId(item.exercise.id);
-                          form.setValue('targetUnit', getDefaultExerciseGoalMetric(item.exercise.performance_type));
-                        }}
-                        style={[
-                          styles.exerciseChip,
-                          {
-                            backgroundColor: field.value === item.exercise.id ? colors.primary : colors.surface,
-                            borderColor: field.value === item.exercise.id ? colors.primary : colors.border,
-                          },
-                        ]}
-                      >
-                        <AppText style={{ color: field.value === item.exercise.id ? colors.onPrimary : colors.text, fontWeight: '700' }}>
-                          {item.exercise.name}
-                        </AppText>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
+                  <>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Choose an exercise"
+                      accessibilityValue={{ text: selectedExercise?.name ?? 'No exercise selected' }}
+                      accessibilityState={{ expanded: exercisePickerOpen }}
+                      onPress={() => setExercisePickerOpen(true)}
+                      style={[
+                        styles.selectorButton,
+                        { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.sm },
+                      ]}
+                    >
+                      <AppText style={{ color: selectedExercise ? colors.text : colors.mutedText }}>
+                        {selectedExercise?.name ?? 'Select an exercise'}
+                      </AppText>
+                      <AppText style={{ color: colors.mutedText }}>Choose</AppText>
+                    </Pressable>
+                    <Modal
+                      visible={exercisePickerOpen}
+                      transparent
+                      animationType="slide"
+                      onRequestClose={() => setExercisePickerOpen(false)}
+                    >
+                      <View style={styles.modalRoot}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Close exercise options"
+                          onPress={() => setExercisePickerOpen(false)}
+                          style={StyleSheet.absoluteFill}
+                        />
+                        <View
+                          style={[
+                            styles.modalPanel,
+                            {
+                              backgroundColor: colors.surface,
+                              borderTopLeftRadius: radius.lg,
+                              borderTopRightRadius: radius.lg,
+                              paddingBottom: spacing.lg,
+                            },
+                          ]}
+                        >
+                          <View style={styles.modalHeader}>
+                            <AppText variant="title">Choose an exercise</AppText>
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Close exercise options"
+                              onPress={() => setExercisePickerOpen(false)}
+                            >
+                              <AppText style={{ color: colors.primary, fontWeight: '700' }}>Close</AppText>
+                            </Pressable>
+                          </View>
+                          <FlatList
+                            data={exerciseItems}
+                            keyExtractor={(item) => item.exercise.id}
+                            contentContainerStyle={styles.modalOptions}
+                            keyboardShouldPersistTaps="handled"
+                            renderItem={({ item }) => {
+                              const isSelected = field.value === item.exercise.id;
+                              return (
+                                <Pressable
+                                  accessibilityRole="radio"
+                                  accessibilityState={{ checked: isSelected }}
+                                  onPress={() => {
+                                    field.onChange(item.exercise.id);
+                                    setSelectedExerciseId(item.exercise.id);
+                                    form.setValue('targetUnit', getDefaultExerciseGoalMetric(item.exercise.performance_type));
+                                    setExercisePickerOpen(false);
+                                  }}
+                                  style={[
+                                    styles.modalOption,
+                                    {
+                                      backgroundColor: isSelected ? colors.background : colors.surface,
+                                      borderRadius: radius.md,
+                                    },
+                                  ]}
+                                >
+                                  <AppText style={{ color: isSelected ? colors.primary : colors.text, fontWeight: isSelected ? '700' : '400' }}>
+                                    {item.exercise.name}
+                                  </AppText>
+                                </Pressable>
+                              );
+                            }}
+                          />
+                        </View>
+                      </View>
+                    </Modal>
+                  </>
                 )}
               </View>
             )}
@@ -636,7 +728,7 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
             render={({ field }) => (
               <View style={styles.formField}>
                 <AppText>Performance metric</AppText>
-                <View style={styles.statusRow}>
+                <View style={styles.optionGrid}>
                   {metricOptions.map((item) => (
                     <Pressable
                       key={item.value}
@@ -644,14 +736,14 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
                       accessibilityState={{ checked: field.value === item.value }}
                       onPress={() => field.onChange(item.value)}
                       style={[
-                        styles.statusFilter,
+                        styles.optionChip,
                         {
                           backgroundColor: field.value === item.value ? colors.primary : colors.surface,
                           borderColor: field.value === item.value ? colors.primary : colors.border,
                         },
                       ]}
                     >
-                      <AppText style={{ color: field.value === item.value ? colors.onPrimary : colors.text, fontWeight: '700' }}>
+                      <AppText style={{ color: field.value === item.value ? colors.onPrimary : colors.text, fontWeight: '700', textAlign: 'center' }}>
                         {item.label}
                       </AppText>
                     </Pressable>
@@ -668,13 +760,7 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
           render={({ field }) => (
             <View style={styles.formField}>
               <AppText>Start date</AppText>
-              <TextInput
-                accessibilityLabel="Goal start date"
-                value={field.value}
-                onChangeText={field.onChange}
-                placeholder="YYYY-MM-DD"
-                style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.sm }]}
-              />
+              <GoalDateField label="Goal start date" value={field.value} onChange={field.onChange} />
               {form.formState.errors.startDate ? <AppText accessibilityRole="alert" style={{ color: colors.danger }}>{form.formState.errors.startDate.message}</AppText> : null}
             </View>
           )}
@@ -686,12 +772,11 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
           render={({ field }) => (
             <View style={styles.formField}>
               <AppText>Target date</AppText>
-              <TextInput
-                accessibilityLabel="Goal target date"
-                value={field.value ?? ''}
-                onChangeText={(text) => field.onChange(text.trim() || null)}
-                placeholder="YYYY-MM-DD"
-                style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.sm }]}
+              <GoalDateField
+                label="Goal target date"
+                value={field.value}
+                onChange={field.onChange}
+                onClear={() => field.onChange(null)}
               />
               {form.formState.errors.targetDate ? <AppText accessibilityRole="alert" style={{ color: colors.danger }}>{form.formState.errors.targetDate.message}</AppText> : null}
             </View>
@@ -740,10 +825,120 @@ function GoalForm({ mode }: { mode: 'create' | 'edit' }) {
             ? 'Saving...'
             : mode === 'create' ? 'Create goal' : 'Update goal'}
           onPress={() => void submit()}
-          disabled={mutations.createGoal.isPending || mutations.updateGoal.isPending}
+          disabled={mutations.createGoal.isPending
+            || mutations.updateGoal.isPending
+            || (mode === 'create' && !form.formState.isValid)}
         />
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </AppScreen>
+  );
+}
+
+function GoalDateField({
+  label,
+  value,
+  onChange,
+  onClear,
+}: {
+  label: string;
+  value: string | null;
+  onChange: (date: string) => void;
+  onClear?: () => void;
+}) {
+  const { colors, radius, spacing } = useAppTheme();
+  const [isOpen, setIsOpen] = useState(false);
+  const [draftDate, setDraftDate] = useState<Date>(new Date());
+  const selectedDate = parseLocalDateKey(value);
+  const displayValue = selectedDate?.toLocaleDateString() ?? 'Select date';
+
+  const openPicker = () => {
+    setDraftDate(selectedDate ?? new Date());
+    setIsOpen(true);
+  };
+  const closePicker = () => setIsOpen(false);
+
+  return (
+    <>
+      <View style={styles.dateFieldRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityValue={{ text: value ?? 'Not set' }}
+          onPress={openPicker}
+          style={[
+            styles.selectorButton,
+            { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.sm },
+          ]}
+        >
+          <AppText style={{ color: selectedDate ? colors.text : colors.mutedText }}>{displayValue}</AppText>
+          <AppText style={{ color: colors.primary, fontWeight: '700' }}>Choose date</AppText>
+        </Pressable>
+        {onClear && value ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear target date" onPress={onClear}>
+            <AppText style={{ color: colors.primary, fontWeight: '700' }}>Clear</AppText>
+          </Pressable>
+        ) : null}
+      </View>
+      {Platform.OS === 'android' && isOpen ? (
+        <DateTimePicker
+          value={draftDate}
+          mode="date"
+          presentation="dialog"
+          positiveButton={{ label: 'Select' }}
+          negativeButton={{ label: 'Cancel' }}
+          accentColor={colors.primary}
+          onValueChange={(_event, date) => {
+            onChange(getLocalDateKey(date));
+            closePicker();
+          }}
+          onDismiss={closePicker}
+        />
+      ) : null}
+      {Platform.OS === 'ios' ? (
+        <Modal visible={isOpen} transparent animationType="slide" onRequestClose={closePicker}>
+          <View style={styles.modalRoot}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Close ${label} picker`}
+              onPress={closePicker}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              style={[
+                styles.datePickerPanel,
+                {
+                  backgroundColor: colors.surface,
+                  borderTopLeftRadius: radius.lg,
+                  borderTopRightRadius: radius.lg,
+                  paddingBottom: spacing.lg,
+                },
+              ]}
+            >
+              <AppText variant="title">{label}</AppText>
+              <DateTimePicker
+                value={draftDate}
+                mode="date"
+                display="inline"
+                accentColor={colors.primary}
+                onValueChange={(_event, date) => setDraftDate(date)}
+              />
+              <View style={styles.datePickerActions}>
+                <AppButton label="Cancel" onPress={closePicker} style={styles.datePickerAction} />
+                <AppButton
+                  label="Set date"
+                  onPress={() => {
+                    onChange(getLocalDateKey(draftDate));
+                    closePicker();
+                  }}
+                  style={styles.datePickerAction}
+                />
+              </View>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+    </>
   );
 }
 
@@ -767,11 +962,23 @@ const styles = StyleSheet.create({
   detailCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
   detailProgress: { fontSize: 18, fontWeight: '700' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  formContent: { padding: 20, paddingBottom: 40 },
+  formKeyboardView: { flex: 1 },
+  formScrollView: { flex: 1, width: '100%' },
+  formContent: { flexGrow: 1, padding: 20, paddingBottom: 40 },
   formField: { gap: 8 },
   input: { minHeight: 48, borderWidth: 1, fontSize: 16, paddingHorizontal: 12 },
   goalTypeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   goalType: { minHeight: 52, flexBasis: '48%', flexGrow: 1, borderWidth: 1, alignItems: 'center', justifyContent: 'center', padding: 8 },
-  exerciseChips: { gap: 8 },
-  exerciseChip: { minHeight: 44, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  optionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  optionChip: { minHeight: 48, flexBasis: '47%', flexGrow: 1, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 8 },
+  selectorButton: { minHeight: 48, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 12 },
+  dateFieldRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  modalRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.4)' },
+  modalPanel: { width: '100%', maxHeight: '70%', paddingTop: 20 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 12 },
+  modalOptions: { paddingHorizontal: 16, paddingBottom: 8 },
+  modalOption: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 16 },
+  datePickerPanel: { width: '100%', paddingHorizontal: 20, paddingTop: 20, gap: 12 },
+  datePickerActions: { flexDirection: 'row', gap: 12 },
+  datePickerAction: { flex: 1 },
 });
