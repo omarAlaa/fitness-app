@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { type StyleProp, type ViewStyle } from 'react-native';
 import { ActiveWorkoutScreen } from '@/features/workouts/screens/active-workout-screen';
+import { WorkoutSessionHistoryDetailScreen } from '@/features/workouts/screens/workout-session-history-screens';
 import { WorkoutSessionStartScreen } from '@/features/workouts/screens/workout-session-start-screen';
 import {
   useActiveWorkoutSession,
@@ -15,6 +17,8 @@ const mockSetMutation = { mutateAsync: jest.fn() };
 const mockStartMutation = { mutateAsync: jest.fn() };
 const mockFinishMutation = { mutateAsync: jest.fn() };
 const mockStartTimerMutation = { mutateAsync: jest.fn() };
+const mockCorrectionMutation = { mutateAsync: jest.fn() };
+const mockClearMutation = { mutateAsync: jest.fn() };
 const mockWorkoutDrafts = new Map<string, unknown>();
 const mockNetworkState = { isConnected: true as boolean | null, isInternetReachable: true as boolean | null };
 const mockActiveQuery = {
@@ -135,6 +139,8 @@ jest.mock('expo-network', () => ({
 jest.mock('@/features/workouts/workout-session-queries', () => ({
   useActiveWorkoutSession: jest.fn(),
   useCancelWorkoutSession: jest.fn(() => ({ mutateAsync: jest.fn() })),
+  useClearCompletedWorkoutSet: jest.fn(() => ({ mutateAsync: mockClearMutation.mutateAsync, isPending: false })),
+  useCorrectCompletedWorkoutSet: jest.fn(() => ({ mutateAsync: mockCorrectionMutation.mutateAsync, isPending: false })),
   useFinishWorkoutSessionWithNotes: jest.fn(() => ({ mutateAsync: mockFinishMutation.mutateAsync, isPending: false })),
   useLogWorkoutSet: jest.fn(),
   usePauseRestTimer: jest.fn(() => ({ mutateAsync: jest.fn() })),
@@ -188,8 +194,8 @@ jest.mock('@/shared/ui/app-button', () => {
   const React = require('react');
   const { Pressable, Text } = require('react-native');
   return {
-    AppButton: ({ label, onPress, disabled }: { label: string; onPress?: () => void; disabled?: boolean }) =>
-      React.createElement(Pressable, { onPress, disabled, accessibilityRole: 'button' }, React.createElement(Text, null, label)),
+    AppButton: ({ label, labelNumberOfLines, onPress, disabled, style }: { label: string; labelNumberOfLines?: number; onPress?: () => void; disabled?: boolean; style?: StyleProp<ViewStyle> }) =>
+      React.createElement(Pressable, { onPress, disabled, style, accessibilityRole: 'button' }, React.createElement(Text, { numberOfLines: labelNumberOfLines }, label)),
   };
 });
 
@@ -248,6 +254,41 @@ it('reviews a selected program day before starting and opens the returned sessio
     workoutDayId: 'day-1',
   }));
   await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/(app)/workouts/active/session-1'));
+});
+
+it('keeps workout history actions full-width, single-line, and keyboard-aware in the correction dialog', async () => {
+  const set = {
+    ...mockSession.session_exercises[0].set_logs[0],
+    actual_reps: 8,
+    actual_weight_kg: 20,
+    is_completed: true,
+  };
+  mockWorkoutQuery.data = {
+    ...mockSession,
+    status: 'completed',
+    completed_at: '2026-01-01T01:00:00.000Z',
+    session_exercises: [{ ...mockSession.session_exercises[0], set_logs: [set] }],
+  } as never;
+
+  await render(<WorkoutSessionHistoryDetailScreen />);
+
+  const correctSet = screen.getByRole('button', { name: 'Correct set' });
+  const clearSet = screen.getByRole('button', { name: 'Clear set data' });
+  expect(correctSet.props.style).toEqual(clearSet.props.style);
+  expect(correctSet.props.style).toMatchObject({ flexBasis: 140, flexGrow: 1, height: 56, minHeight: 56 });
+  expect(screen.getByText('Correct set').props.numberOfLines).toBe(1);
+  expect(screen.getByRole('button', { name: 'Workout history' }).props.style).toEqual(
+    screen.getByRole('button', { name: 'Back to programs' }).props.style,
+  );
+
+  await fireEvent.press(correctSet);
+  const saveCorrection = screen.getByRole('button', { name: 'Save correction' });
+  const cancel = screen.getByRole('button', { name: 'Cancel' });
+  expect(saveCorrection.props.style).toEqual(cancel.props.style);
+  expect(screen.getByText('Save correction').props.numberOfLines).toBe(1);
+  expect(screen.getByText('Correct set 1').parent?.props.style).toEqual(
+    expect.arrayContaining([expect.objectContaining({ backgroundColor: '#E8F3EF' })]),
+  );
 });
 
 it('keeps entered set data visible after the backend rejects a save', async () => {

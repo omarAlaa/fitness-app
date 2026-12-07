@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 
 import { useInfiniteExercises } from '@/features/exercises/exercise-queries';
@@ -55,19 +55,18 @@ export function ExerciseProgressSelectionScreen() {
           </View>
         }
         renderItem={({ item }) => (
-          <View style={[styles.exerciseCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <AppText
-              accessibilityRole="button"
-              onPress={() => router.push({
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${item.exercise.name} progress`}
+            onPress={() => router.push({
                 pathname: '/(app)/progress/exercises/[slug]',
                 params: { slug: item.exercise.slug },
-              } as unknown as Href)}
-              style={styles.exerciseName}
-            >
-              {item.exercise.name}
-            </AppText>
+            } as unknown as Href)}
+            style={[styles.exerciseCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <AppText style={styles.exerciseName}>{item.exercise.name}</AppText>
             <AppText variant="caption">{item.exercise.performance_type.replace('_', ' ')}</AppText>
-          </View>
+          </Pressable>
         )}
         ListEmptyComponent={
           exercises.isPending ? (

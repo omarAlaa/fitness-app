@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 
 import {
@@ -21,9 +21,13 @@ const styles = StyleSheet.create({
   section: { gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pairedActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pairedActionButton: { flexBasis: 140, flexGrow: 1, minWidth: 0, height: 56, minHeight: 56, paddingHorizontal: 8 },
   card: { padding: 16, borderWidth: 1, borderRadius: 14, gap: 8 },
   modal: { flex: 1, justifyContent: 'center', padding: 20 },
-  modalCard: { maxHeight: '90%', padding: 20, borderRadius: 18, gap: 12 },
+  modalScroll: { flex: 1 },
+  modalScrollContent: { flexGrow: 1, justifyContent: 'center' },
+  modalCard: { padding: 20, borderRadius: 18, gap: 12 },
   field: { gap: 5 },
   input: { minHeight: 46, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, fontSize: 16 },
   stat: { flex: 1, minWidth: 120, padding: 12, borderWidth: 1, borderRadius: 12, gap: 4 },
@@ -240,11 +244,13 @@ function SessionSummary({ session, mode }: { session: WorkoutSessionDetail; mode
                   </AppText>
                 </View>
                 {mode === 'history' ? (
-                  <View style={styles.actions}>
-                    <AppButton label="Correct set" onPress={() => setEditingSet({ set, performanceType: item.performance_type })} />
+                  <View style={styles.pairedActions}>
+                    <AppButton style={styles.pairedActionButton} label="Correct set" labelNumberOfLines={1} onPress={() => setEditingSet({ set, performanceType: item.performance_type })} />
                     {hasSetData(set) ? (
                       <AppButton
+                        style={styles.pairedActionButton}
                         label="Clear set data"
+                        labelNumberOfLines={1}
                         disabled={clearSet.isPending}
                         onPress={() => Alert.alert(
                           'Clear set data?',
@@ -277,9 +283,9 @@ function SessionSummary({ session, mode }: { session: WorkoutSessionDetail; mode
       }}
       ListEmptyComponent={<AppText>No exercise records were saved for this workout.</AppText>}
       ListFooterComponent={
-        <View style={styles.actions}>
-          <AppButton label="Workout history" onPress={() => router.replace('/(app)/workouts/history' as Href)} />
-          <AppButton label="Back to programs" onPress={() => router.replace('/(app)/workouts' as Href)} />
+        <View style={styles.pairedActions}>
+          <AppButton style={styles.pairedActionButton} label="Workout history" labelNumberOfLines={1} onPress={() => router.replace('/(app)/workouts/history' as Href)} />
+          <AppButton style={styles.pairedActionButton} label="Back to programs" labelNumberOfLines={1} onPress={() => router.replace('/(app)/workouts' as Href)} />
         </View>
       }
     />
@@ -394,27 +400,33 @@ function CompletedSetEditor({
 
   return (
     <Modal visible animationType="slide" transparent onRequestClose={onClose}>
-      <View style={[styles.modal, { backgroundColor: 'rgba(0,0,0,0.5)' }]}>
-        <View style={[styles.modalCard, { backgroundColor: colors.background }]}>
-          <AppText variant="title">Correct set {set.set_number}</AppText>
-          {usesReps ? <HistoryField label="Repetitions" value={reps} onChangeText={setReps} keyboardType="number-pad" /> : null}
-          {usesWeight ? <HistoryField label="Weight (kg)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" /> : null}
-          {usesDuration ? <HistoryField label="Duration (seconds)" value={duration} onChangeText={setDuration} keyboardType="number-pad" /> : null}
-          {usesDistance ? <HistoryField label="Distance (meters)" value={distance} onChangeText={setDistance} keyboardType="decimal-pad" /> : null}
-          <HistoryField label="RPE (optional)" value={rpe} onChangeText={setRpe} keyboardType="decimal-pad" />
-          <HistoryField label="Set notes (optional)" value={notes} onChangeText={setNotes} />
-          <AppButton
-            label={isCompleted ? 'Mark as incomplete' : 'Mark as completed'}
-            disabled={isSaving}
-            onPress={() => setIsCompleted((current) => !current)}
-          />
-          {error ? <AppText accessibilityRole="alert" style={styles.error}>{error}</AppText> : null}
-          <View style={styles.actions}>
-            <AppButton label="Save correction" disabled={isSaving} onPress={() => void save()} />
-            <AppButton label="Cancel" disabled={isSaving} onPress={onClose} />
+      <KeyboardAvoidingView style={styles.modal} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView
+          style={styles.modalScroll}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.modalScrollContent}
+        >
+          <View style={[styles.modalCard, { backgroundColor: colors.dialogSurface }]}>
+            <AppText variant="title">Correct set {set.set_number}</AppText>
+            {usesReps ? <HistoryField label="Repetitions" value={reps} onChangeText={setReps} keyboardType="number-pad" /> : null}
+            {usesWeight ? <HistoryField label="Weight (kg)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" /> : null}
+            {usesDuration ? <HistoryField label="Duration (seconds)" value={duration} onChangeText={setDuration} keyboardType="number-pad" /> : null}
+            {usesDistance ? <HistoryField label="Distance (meters)" value={distance} onChangeText={setDistance} keyboardType="decimal-pad" /> : null}
+            <HistoryField label="RPE (optional)" value={rpe} onChangeText={setRpe} keyboardType="decimal-pad" />
+            <HistoryField label="Set notes (optional)" value={notes} onChangeText={setNotes} />
+            <AppButton
+              label={isCompleted ? 'Mark as incomplete' : 'Mark as completed'}
+              disabled={isSaving}
+              onPress={() => setIsCompleted((current) => !current)}
+            />
+            {error ? <AppText accessibilityRole="alert" style={styles.error}>{error}</AppText> : null}
+            <View style={styles.pairedActions}>
+              <AppButton style={styles.pairedActionButton} label="Save correction" labelNumberOfLines={1} disabled={isSaving} onPress={() => void save()} />
+              <AppButton style={styles.pairedActionButton} label="Cancel" labelNumberOfLines={1} disabled={isSaving} onPress={onClose} />
+            </View>
           </View>
-        </View>
-      </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
