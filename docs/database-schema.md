@@ -15,9 +15,9 @@ Use PostgreSQL UUID primary keys (except `profiles.id`, which matches the Supaba
 | `muscle_groups` | Shared muscle lookup referenced through `exercise_muscle_groups`; each assignment records primary or secondary targeting. |
 | `equipment` | Shared equipment lookup referenced through `exercise_equipment`. |
 | `exercise_instructions` | Ordered instruction steps for an exercise. |
-| `exercise_media` | Ordered image/video metadata. Storage-backed media uses the private `exercise-media` bucket; catalog media is read-only to authenticated clients. |
+| `exercise_media` | Ordered image/video metadata, alternative text, and source/license attribution. Storage-backed media uses the private `exercise-media` bucket; catalog media is read-only to authenticated clients. |
 
-Catalog tables are globally readable to authenticated users and writable only through trusted database operations. They are not user-owned records. Catalog administration must remain separate from normal client permissions.
+Catalog tables are globally readable to authenticated users and writable only through trusted database operations. They are not user-owned records. Catalog administration must remain separate from normal client permissions. Media must retain its creator/source attribution and license URL when available; the exercise detail gallery displays those credits.
 
 ### Equipment preference mapping
 

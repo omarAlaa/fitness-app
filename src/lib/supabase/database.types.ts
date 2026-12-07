@@ -145,32 +145,41 @@ export type Database = {
       exercise_media: {
         Row: {
           alt_text: string | null
+          attribution_text: string | null
           created_at: string
           exercise_id: string
           external_url: string | null
           id: string
+          license_url: string | null
           media_type: string
           sort_order: number
+          source_url: string | null
           storage_path: string | null
         }
         Insert: {
           alt_text?: string | null
+          attribution_text?: string | null
           created_at?: string
           exercise_id: string
           external_url?: string | null
           id?: string
+          license_url?: string | null
           media_type: string
           sort_order?: number
+          source_url?: string | null
           storage_path?: string | null
         }
         Update: {
           alt_text?: string | null
+          attribution_text?: string | null
           created_at?: string
           exercise_id?: string
           external_url?: string | null
           id?: string
+          license_url?: string | null
           media_type?: string
           sort_order?: number
+          source_url?: string | null
           storage_path?: string | null
         }
         Relationships: [

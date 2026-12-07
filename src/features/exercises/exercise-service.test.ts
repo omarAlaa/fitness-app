@@ -165,7 +165,19 @@ describe("exercise detail retrieval", () => {
       exercise_instructions: [{ exercise_id: "push-up", step_number: 1, instruction: "Start in a plank." }],
       exercise_muscle_groups: [{ target_role: "primary", muscle_groups: { id: "chest", name: "Chest", slug: "chest", sort_order: 1 } }],
       exercise_equipment: [{ equipment: { id: "bodyweight", name: "Bodyweight", slug: "bodyweight", sort_order: 1 } }],
-      exercise_media: [],
+      exercise_media: [{
+        id: "media-1",
+        exercise_id: "push-up",
+        media_type: "image",
+        storage_path: null,
+        external_url: "https://media.test/push-up.png",
+        alt_text: "Push-up demonstration",
+        sort_order: 0,
+        created_at: "",
+        attribution_text: "Image by a wger contributor.",
+        source_url: "https://wger.de",
+        license_url: "https://creativecommons.org/licenses/by-sa/4.0/",
+      }],
     };
     const request = makeQuery([], row);
     mockFrom.mockReturnValueOnce(request as never);
@@ -179,5 +191,10 @@ describe("exercise detail retrieval", () => {
     expect(detail.instructions).toHaveLength(1);
     expect(detail.muscleGroups[0]?.targetRole).toBe("primary");
     expect(detail.equipment[0]?.name).toBe("Bodyweight");
+    expect(detail.media[0]).toMatchObject({
+      signedUrl: "https://media.test/push-up.png",
+      attribution_text: "Image by a wger contributor.",
+      license_url: "https://creativecommons.org/licenses/by-sa/4.0/",
+    });
   });
 });

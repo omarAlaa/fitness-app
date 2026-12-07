@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(19);
 
 select ok(has_table_privilege('authenticated', 'public.exercises', 'select'), 'Authenticated users can read exercises');
 select ok(has_table_privilege('authenticated', 'public.exercise_instructions', 'select'), 'Authenticated users can read instructions');
@@ -22,9 +22,11 @@ select is((
 set constraints exercises_require_primary_muscle_group,
   assignments_require_primary_muscle_group immediate;
 select throws_ok(
-  $$insert into public.exercises (slug, name, description, category_id, difficulty)
+  $$insert into public.exercises (
+      slug, name, description, category_id, difficulty, performance_type
+    )
     select 'test-no-primary-' || replace(gen_random_uuid()::text, '-', ''),
-      'Test exercise without primary muscle', 'Trigger test', id, 'beginner'
+      'Test exercise without primary muscle', 'Trigger test', id, 'beginner', 'weight_reps'
     from public.exercise_categories where slug = 'strength'$$,
   '23514',
   'Exercise must have at least one primary muscle group.',
@@ -33,9 +35,11 @@ select throws_ok(
 set constraints exercises_require_primary_muscle_group,
   assignments_require_primary_muscle_group deferred;
 
-insert into public.exercises (id, slug, name, description, category_id, difficulty, is_active)
+insert into public.exercises (
+  id, slug, name, description, category_id, difficulty, is_active, performance_type
+)
 select '00000000-0000-4000-8000-000000000099', 'test-inactive-policy',
-  'Inactive policy fixture', 'Used only by this rollback test.', id, 'beginner', false
+  'Inactive policy fixture', 'Used only by this rollback test.', id, 'beginner', false, 'weight_reps'
 from public.exercise_categories where slug = 'strength';
 insert into public.exercise_muscle_groups (exercise_id, muscle_group_id, target_role)
 select '00000000-0000-4000-8000-000000000099', id, 'primary'
@@ -52,6 +56,22 @@ select is((select count(*)::integer from public.exercises), 24, 'Authenticated u
 select is((select count(*)::integer from public.exercises where slug = 'test-inactive-policy'), 0, 'Inactive exercises are hidden by RLS');
 select is((select count(*)::integer from public.exercise_muscle_groups where exercise_id = '00000000-0000-4000-8000-000000000099'), 0, 'Assignments for inactive exercises are hidden by RLS');
 select is((select count(*)::integer from public.exercises where slug = 'push-up'), 1, 'Exercise details can be selected by stable slug');
+select is((
+  select count(*)::integer
+  from public.exercise_media as media
+  join public.exercises as exercise on exercise.id = media.exercise_id
+  where exercise.slug = 'push-up'
+    and media.external_url = 'https://wger.de/media/exercise-images/1551/a6a9e561-3965-45c6-9f2b-ee671e1a3a45.png'
+), 1, 'Authenticated users can browse the seeded push-up media');
+select ok(exists (
+  select 1
+  from public.exercise_media as media
+  join public.exercises as exercise on exercise.id = media.exercise_id
+  where exercise.slug = 'push-up'
+    and media.attribution_text is not null
+    and media.source_url is not null
+    and media.license_url is not null
+), 'Exercise media includes attribution, source, and license details');
 select is((select count(*)::integer from public.exercises where name ilike '%bench press%'), 2, 'Name search returns the expected exercise rows');
 select is((
   select count(distinct exercise.id)::integer
