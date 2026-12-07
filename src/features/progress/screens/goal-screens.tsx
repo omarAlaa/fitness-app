@@ -91,16 +91,21 @@ export function GoalListScreen() {
         }
         ListHeaderComponent={
           <View style={styles.header}>
-            <View style={styles.titleRow}>
-              <View>
+            <View style={styles.heading}>
+              <View style={styles.headingCopy}>
                 <AppText variant="title">Goals</AppText>
                 <AppText variant="caption">Track targets from workout and measurement data</AppText>
               </View>
-              <AppButton label="Create" onPress={() => router.push('/(app)/progress/goals/new' as Href)} />
+              <AppButton
+                label="+"
+                accessibilityLabel="Create goal"
+                onPress={() => router.push('/(app)/progress/goals/new' as Href)}
+                style={styles.createButton}
+              />
             </View>
             <View style={styles.statusRow}>
               {(['active', 'completed'] as const).map((item) => (
-                <AppText
+                <Pressable
                   key={item}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: status === item }}
@@ -108,14 +113,20 @@ export function GoalListScreen() {
                   style={[
                     styles.statusFilter,
                     {
-                      color: status === item ? colors.onPrimary : colors.text,
                       backgroundColor: status === item ? colors.primary : colors.surface,
                       borderColor: colors.border,
                     },
                   ]}
                 >
-                  {item === 'active' ? 'Active' : 'Completed'}
-                </AppText>
+                  <AppText
+                    style={[
+                      styles.statusFilterLabel,
+                      { color: status === item ? colors.onPrimary : colors.text },
+                    ]}
+                  >
+                    {item === 'active' ? 'Active' : 'Completed'}
+                  </AppText>
+                </Pressable>
               ))}
             </View>
           </View>
@@ -740,9 +751,12 @@ const styles = StyleSheet.create({
   screen: { padding: 0 },
   content: { padding: 20, gap: 12 },
   header: { gap: 12 },
-  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  statusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  statusFilter: { flexGrow: 1, minHeight: 44, borderWidth: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headingCopy: { flex: 1, gap: 2 },
+  createButton: { width: 48, height: 48, paddingHorizontal: 0, borderRadius: 10 },
+  statusRow: { flexDirection: 'row', gap: 8 },
+  statusFilter: { flex: 1, minHeight: 44, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  statusFilterLabel: { fontWeight: '600' },
   goalCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
   goalCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
   goalCardCopy: { flex: 1, gap: 2 },
